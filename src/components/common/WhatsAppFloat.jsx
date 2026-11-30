@@ -1,13 +1,13 @@
 import React from "react";
 import { MessageCircle } from "lucide-react";
+import { useSiteSettings } from "../../hooks/useSiteSettings";
 
 const WhatsAppFloat = () => {
+  const { whatsapp_number: whatsappNumber } = useSiteSettings();
   const handleWhatsAppClick = () => {
     const message = encodeURIComponent(
-      "Message Dziths Chess on WhatsApp. https://wa.me/6282340875540"
+      `Message Dziths Chess on WhatsApp. https://wa.me/${whatsappNumber}`
     );
-
-    const whatsappNumber = "6282340875540";
     const isMobile =
       /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
         navigator.userAgent

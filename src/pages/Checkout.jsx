@@ -6,8 +6,11 @@ import qrisImg from "../assets/qris.jpeg";
 import ModernNav from "../components/common/ModernNav";
 import Footer from "../components/layout/Footer";
 import { Plus, Minus, Trash2 } from "lucide-react";
+import { supabase } from "../utils/supabase";
+import { useSiteSettings } from "../hooks/useSiteSettings";
 
 const Checkout = () => {
+  const { whatsapp_number: whatsappNumber } = useSiteSettings();
   const { items, getTotalPrice, clearCart, updateQuantity, removeFromCart } =
     useCartStore();
 
@@ -22,6 +25,7 @@ const Checkout = () => {
 
   const [isLoading, setIsLoading] = useState(false);
   const [paymentProof, setPaymentProof] = useState(null);
+  const [orderCode, setOrderCode] = useState("");
 
   // Handle quantity changes
   const handleQuantityChange = (itemId, newQuantity) => {
@@ -54,93 +58,68 @@ const Checkout = () => {
     setIsLoading(true);
 
     try {
-      // Generate Order ID
-      const orderId = `ORD-${Date.now()}-${Math.random()
-        .toString(36)
-        .substr(2, 4)
-        .toUpperCase()}`;
-
-      // Prepare data for Google Sheets
-      const orderData = {
-        orderId: orderId,
-        customerName: customerData.name,
-        email: customerData.email,
-        phone: customerData.phone,
-        address: customerData.address,
-        city: "", // Bisa diextract dari alamat jika diperlukan
-        postalCode: "", // Bisa diextract dari alamat jika diperlukan
-        notes: customerData.notes,
-        totalAmount: getTotalPrice(),
-        status: "Pending Payment",
-        items: items.map((item) => ({
-          title: item.title,
-          quantity: item.quantity,
-          price: item.price,
-          subtotal: item.price * item.quantity,
-        })),
+      // 1. Upload bukti bayar ke bucket privat (nama file acak)
+      const extMap = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "application/pdf": "pdf",
       };
+      const ext = extMap[paymentProof.type];
+      if (!ext) throw new Error("Format bukti bayar harus JPG, PNG, WebP, atau PDF.");
+      if (paymentProof.size > 5 * 1024 * 1024) {
+        throw new Error("Ukuran bukti bayar maksimal 5 MB.");
+      }
+      const proofPath = `${crypto.randomUUID()}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("payment-proofs")
+        .upload(proofPath, paymentProof, { contentType: paymentProof.type });
+      if (uploadError) throw new Error("Gagal mengunggah bukti bayar: " + uploadError.message);
 
-      // Send data to Google Sheets
-      const response = await fetch(
-        "https://script.google.com/macros/s/AKfycbzU69q4AULRx0GdPX9298xLFKvN1dkQqskhJJaMSrQfY00Z8Z8vWAEVw0F0BtQ5W7Uo/exec",
-        {
-          method: "POST",
-          mode: "no-cors",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(orderData),
+      // 2. Simpan pesanan (harga dihitung ulang di server)
+      const orderItems = items.map((item) => {
+        const isCourse = String(item.id).startsWith("course-");
+        return {
+          type: isCourse ? "course" : "book",
+          id: Number(isCourse ? String(item.id).slice(7) : item.id),
+          quantity: item.quantity,
+        };
+      });
+
+      const { data, error: orderError } = await supabase.rpc("create_order", {
+        p_customer: {
+          name: customerData.name,
+          email: customerData.email,
+          phone: customerData.phone,
+          address: customerData.address,
+          notes: customerData.notes,
         },
-      );
+        p_items: orderItems,
+        p_proof_path: proofPath,
+      });
+      if (orderError) throw new Error(orderError.message);
 
-      // Buat pesan WhatsApp
-      const orderDetails = items
-        .map(
-          (item, index) =>
-            `${index + 1}. ${item.title} - ${item.quantity}x - Rp ${(
-              item.price * item.quantity
-            ).toLocaleString("id-ID")}`,
-        )
-        .join("\n");
+      const order = Array.isArray(data) ? data[0] : data;
+      const orderId = order.order_code;
+      setOrderCode(orderId);
 
-      const message = encodeURIComponent(
-        `*PESANAN*\n\n` +
-          `Order ID: ${orderId}\n` +
-          `Nama: ${customerData.name}\n` +
-          `Email: ${customerData.email}\n` +
-          `HP: ${customerData.phone}\n` +
-          `Alamat: ${customerData.address}\n\n` +
-          `*DETAIL PESANAN:*\n${orderDetails}\n\n` +
-          `*Total: Rp ${getTotalPrice().toLocaleString("id-ID")}*\n\n` +
-          `Bukti pembayaran sudah dikirim.\n` +
-          (customerData.notes ? `Catatan: ${customerData.notes}\n\n` : "") +
-          `Terima kasih!`,
-      );
-
-      // Kembali ke approach sederhana - langsung ke WhatsApp (nomor baru)
-      const whatsappNumber = "6282340875540";
-
-      // Buat pesan ringkas
+      // 3. Notifikasi ke WhatsApp admin
       const shortMessage = encodeURIComponent(
         `*PESANAN BARU*\n\n` +
           `Order ID: ${orderId}\n` +
           `Nama: ${customerData.name}\n` +
           `HP: ${customerData.phone}\n` +
-          `Total: Rp ${getTotalPrice().toLocaleString("id-ID")}\n\n` +
+          `Total: Rp ${Number(order.total_amount).toLocaleString("id-ID")}\n\n` +
           `Bukti pembayaran sudah dikirim.\n` +
           `Terima kasih!`,
       );
 
-      // Langsung buka WhatsApp untuk semua device
-      window.open(
-        `https://wa.me/${whatsappNumber}?text=${shortMessage}`,
-        "_blank",
-      ); // Clear cart dan pindah ke success
+      window.open(`https://wa.me/${whatsappNumber}?text=${shortMessage}`, "_blank");
       clearCart();
       setCurrentStep(3);
     } catch (error) {
       console.error("Error submitting order:", error);
-      alert("Terjadi kesalahan saat menyimpan pesanan. Silakan coba lagi.");
+      alert(error.message || "Terjadi kesalahan saat menyimpan pesanan. Silakan coba lagi.");
     } finally {
       setIsLoading(false);
     }
@@ -222,12 +201,17 @@ const Checkout = () => {
                 ></path>
               </svg>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold mb-4 text-white">
+            <h2 className="text-xl sm:text-2xl font-bold mb-2 text-white">
               Pesanan Berhasil!
             </h2>
+            {orderCode && (
+              <p className="mb-3 text-sm font-mono bg-white/10 inline-block px-3 py-1 rounded-full text-yellow-400">
+                {orderCode}
+              </p>
+            )}
             <p className="mb-6 text-white/80 text-sm sm:text-base">
-              Terima kasih! Pesanan Anda sudah dikirim ke WhatsApp. Kami akan
-              segera memproses pesanan Anda.
+              Terima kasih! Pesanan dan bukti pembayaran Anda telah tersimpan.
+              Kami akan segera memproses pesanan Anda.
             </p>
             <button
               onClick={() => (window.location.href = "/")}

@@ -11,7 +11,10 @@ import {
   MapPin,
 } from "lucide-react";
 
+import { useSiteSettings } from "../../hooks/useSiteSettings";
+
 function Footer() {
+  const settings = useSiteSettings();
   return (
     <footer
       id="footer"
@@ -83,7 +86,7 @@ function Footer() {
               </li>
               <li>
                 <a
-                  href="https://saweria.co/dzithschess"
+                  href={settings.saweria_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 hover:text-red-400 transition-colors"
@@ -126,21 +129,21 @@ function Footer() {
         {/* Contact Info */}
         <div className="flex flex-col md:flex-row justify-between text-sm border-t border-gray-700 pt-5">
           <div className="flex items-center gap-2 mb-2 md:mb-0">
-            <MapPin size={16} /> Jakarta
+            <MapPin size={16} /> {settings.location}
           </div>
           <div className="flex items-center gap-2 mb-2 md:mb-0">
             <Phone size={16} />
             <a
-              href="https://wa.me/6282340875540"
+              href={`https://wa.me/${settings.whatsapp_number}`}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-yellow-400"
             >
-              Message Dziths Chess on WhatsApp. https://wa.me/6282340875540
+              Message Dziths Chess on WhatsApp. https://wa.me/{settings.whatsapp_number}
             </a>
           </div>
           <div className="flex items-center gap-2">
-            <Mail size={16} /> dziththaulyramadhan@gmail.com
+            <Mail size={16} /> {settings.contact_email}
           </div>
         </div>
 

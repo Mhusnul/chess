@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ModernNav from "../components/common/ModernNav";
 import Footer from "../components/layout/Footer";
 import useToast from "../hooks/useToast.jsx";
+import { supabase } from "../utils/supabase";
+import { useSiteSettings } from "../hooks/useSiteSettings";
 import {
   Mail,
   Phone,
@@ -28,26 +30,23 @@ function Contact() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [activeFaq, setActiveFaq] = useState(null);
+  const [faqData, setFaqData] = useState([]);
+  const [loadingFaq, setLoadingFaq] = useState(true);
+  const settings = useSiteSettings();
   const { showToast, ToastComponent } = useToast();
 
-  // FAQ Data
-  const faqData = [
-    {
-      question: "Bagaimana cara mendaftar kelas?",
-      answer:
-        'Anda dapat mendaftar kelas melalui halaman Kelas, pilih kelas yang diinginkan dan klik "Daftar Kelas".',
-    },
-    {
-      question: "Apakah ada trial class?",
-      answer:
-        "Ya, kami menyediakan trial class gratis untuk pemula. Silakan hubungi kami untuk jadwal trial.",
-    },
-    {
-      question: "Bagaimana metode pembayaran?",
-      answer:
-        "Kami menerima pembayaran melalui transfer bank, e-wallet, dan pembayaran tunai.",
-    },
-  ];
+  useEffect(() => {
+    supabase
+      .from("faqs")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("id", { ascending: true })
+      .then(({ data }) => {
+        setFaqData(data || []);
+        setLoadingFaq(false);
+      });
+  }, []);
 
   // Handle input change
   const handleInputChange = (e) => {
@@ -84,7 +83,7 @@ function Contact() {
           `Pesan:\n${formData.message}`,
       );
 
-      const whatsappNumber = "6282340875540";
+      const whatsappNumber = settings.whatsapp_number;
       const isMobile =
         /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
           navigator.userAgent,
@@ -187,7 +186,7 @@ function Contact() {
                       <h3 className="text-lg font-semibold text-white mb-1">
                         Email
                       </h3>
-                      <p className="text-gray-300">dzithschess@gmail.com</p>
+                      <p className="text-gray-300">{settings.contact_email}</p>
                     </div>
                   </div>
                 </div>
@@ -204,13 +203,13 @@ function Contact() {
                       </h3>
                       <p className="text-gray-300">
                         <a
-                          href="https://wa.me/6282340875540"
+                          href={`https://wa.me/${settings.whatsapp_number}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hover:text-yellow-400"
                         >
                           Message Dziths Chess on WhatsApp.
-                          https://wa.me/6282340875540
+                          https://wa.me/{settings.whatsapp_number}
                         </a>
                       </p>
                     </div>
@@ -228,9 +227,11 @@ function Contact() {
                         Jam Operasional
                       </h3>
                       <p className="text-gray-300">
-                        Senin - Jumat: 09:00 - 18:00
+                        {settings.business_hours_weekday}
                       </p>
-                      <p className="text-gray-300">Sabtu - Minggu: Tutup</p>
+                      <p className="text-gray-300">
+                        {settings.business_hours_weekend}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -243,7 +244,14 @@ function Contact() {
                 Pertanyaan Umum
               </h3>
               <div className="space-y-4">
-                {faqData.map((faq, index) => (
+                {loadingFaq
+                  ? Array.from({ length: 3 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="h-14 rounded-xl bg-white/10 animate-pulse"
+                      />
+                    ))
+                  : faqData.map((faq, index) => (
                   <div
                     key={index}
                     className="border border-white/10 rounded-xl overflow-hidden transition-all duration-300"

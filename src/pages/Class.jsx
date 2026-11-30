@@ -32,7 +32,6 @@ function Class() {
   const { showToast, ToastComponent } = useToast();
 
   const [selectedClassType, setSelectedClassType] = useState(null);
-  const [selectedCategory, setSelectedCategory] = useState("All");
   const [expandedCards, setExpandedCards] = useState(new Set());
 
   // Define class types with their corresponding filter categories
@@ -45,7 +44,7 @@ function Class() {
       icon: BookOpen,
       color: "from-blue-600 to-blue-700",
       borderColor: "border-blue-500",
-      filterCategory: "beginner to intermediate",
+      dbType: "beginner",
     },
     {
       id: "intermediate",
@@ -55,7 +54,7 @@ function Class() {
       icon: Target,
       color: "from-purple-600 to-purple-700",
       borderColor: "border-purple-500",
-      filterCategory: "intermediate to advance",
+      dbType: "intermediate",
     },
     {
       id: "pro",
@@ -66,7 +65,7 @@ function Class() {
       icon: Zap,
       color: "from-orange-600 to-orange-700",
       borderColor: "border-orange-500",
-      filterCategory: "beginner / intermediate / advance",
+      dbType: "pro",
     },
     {
       id: "exclusive",
@@ -77,15 +76,13 @@ function Class() {
       icon: Crown,
       color: "from-yellow-600 to-yellow-700",
       borderColor: "border-yellow-500",
-      filterCategory: "beginner / intermediate / advance",
+      dbType: "offline",
     },
   ];
 
   // Handle class selection
   const handleSelectClass = (classType) => {
     setSelectedClassType(classType);
-    // Filter courses by the selected class type's filter category
-    setSelectedCategory(classType.filterCategory);
     // Scroll to courses section
     setTimeout(() => {
       document
@@ -121,17 +118,9 @@ function Class() {
   };
 
   const filteredCourses = useMemo(() => {
-    if (selectedCategory === "All") return courses;
-    return courses.filter((course) => course.category === selectedCategory);
-  }, [courses, selectedCategory]);
-
-  const categories = useMemo(() => {
-    const cats = ["All"];
-    const uniqueCategories = [
-      ...new Set(courses.map((course) => course.category)),
-    ];
-    return cats.concat(uniqueCategories);
-  }, [courses]);
+    if (!selectedClassType) return courses;
+    return courses.filter((course) => course.classType === selectedClassType.dbType);
+  }, [courses, selectedClassType]);
 
   const handleAddToCart = (course) => {
     const cartItem = {
@@ -232,16 +221,38 @@ function Class() {
         {/* Course List */}
         <div className="mb-8" data-courses-section>
           {/* Category Filter */}
+          {selectedClassType && (
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-white">
+              <span className="text-sm text-gray-300">
+                Menampilkan: <b className="text-yellow-400">{selectedClassType.title}</b> ({filteredCourses.length} paket)
+              </span>
+              <button
+                onClick={() => setSelectedClassType(null)}
+                className="text-sm px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition"
+              >
+                Tampilkan Semua Kelas
+              </button>
+            </div>
+          )}
 
           {/* Loading State */}
           {loading && (
-            <div className="flex justify-center items-center py-16">
-              <div className="text-center">
-                <Loader className="animate-spin w-12 h-12 mx-auto mb-4 text-red-600" />
-                <p className="text-lg text-gray-400 animate-pulse">
-                  Memuat data kelas...
-                </p>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="bg-zinc-900/80 rounded-2xl border border-white/10 p-6 space-y-4 animate-pulse"
+                >
+                  <div className="w-28 h-6 bg-white/10 rounded-full" />
+                  <div className="w-44 h-7 bg-white/15 rounded-lg" />
+                  <div className="w-36 h-8 bg-yellow-400/20 rounded-lg" />
+                  <div className="h-px bg-white/10 my-2" />
+                  <div className="w-48 h-4 bg-white/10 rounded" />
+                  <div className="w-40 h-4 bg-white/10 rounded" />
+                  <div className="w-full h-24 bg-white/5 rounded-xl" />
+                  <div className="w-full h-12 bg-white/15 rounded-xl" />
+                </div>
+              ))}
             </div>
           )}
 
@@ -329,7 +340,7 @@ function Class() {
                       </p>
                       <div className="text-sm text-white">
                         <div
-                          className={`transition-all duration-300 ${
+                          className={`whitespace-pre-line transition-all duration-300 ${
                             expandedCards.has(courseItem.id)
                               ? ""
                               : "line-clamp-3"
@@ -382,13 +393,13 @@ function Class() {
                 <div className="bg-black/50 backdrop-blur-md rounded-xl p-8 max-w-md mx-auto border border-white/20 shadow-xl">
                   <AlertCircle className="w-16 h-16 mx-auto mb-4 text-red-600" />
                   <h3 className="text-2xl font-bold mb-4 text-white">
-                    Tidak Ada Kelas untuk Kategori "{selectedCategory}"
+                    Belum Ada Kelas untuk {selectedClassType?.title}
                   </h3>
                   <p className="text-white/80 mb-6">
                     Tidak ada kelas yang tersedia untuk kategori yang dipilih.
                   </p>
                   <button
-                    onClick={() => setSelectedCategory("All")}
+                    onClick={() => setSelectedClassType(null)}
                     className="bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 px-6 py-3 rounded-xl transition-all duration-300 text-white font-semibold transform hover:scale-105"
                   >
                     Lihat Semua Kelas

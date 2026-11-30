@@ -10,8 +10,10 @@ import {
 } from "lucide-react";
 import coursebg from "../../assets/chess-bg.jpg";
 import contentBg from "../../assets/chess-bg2.jpg";
+import { useSiteSettings, toYoutubeEmbed } from "../../hooks/useSiteSettings";
 
 function Content() {
+  const settings = useSiteSettings();
   const contentData = [
     {
       icon: <Youtube size={32} />,
@@ -56,7 +58,7 @@ function Content() {
             <div className="relative rounded-lg overflow-hidden aspect-video">
               <iframe
                 className="w-full h-full"
-                src="https://www.youtube.com/embed/GqHo3jUQ1Eo?si=RVTLsYZEwgJEKjZK"
+                src={toYoutubeEmbed(settings.youtube_embed_url)}
                 title="YouTube video"
                 frameBorder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -127,7 +129,7 @@ function Content() {
           </p>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 justify-center">
             <a
-              href="https://www.youtube.com/@dzithschess"
+              href={settings.youtube_url}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-red-600 hover:bg-red-700 transition-colors px-4 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 text-white no-underline"
@@ -136,7 +138,7 @@ function Content() {
               <span className="hidden sm:inline">YouTube</span>
             </a>
             <a
-              href="https://www.instagram.com/dzithschess"
+              href={settings.instagram_url}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 transition-colors px-4 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 text-white no-underline"
@@ -145,7 +147,7 @@ function Content() {
               <span className="hidden sm:inline">@dzithschess</span>
             </a>
             <a
-              href="https://www.twitch.tv/cmdziths"
+              href={settings.twitch_url}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-purple-600 hover:bg-purple-700 transition-colors px-4 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 text-white no-underline"
@@ -154,7 +156,7 @@ function Content() {
               <span className="hidden sm:inline">Twitch</span>
             </a>
             <a
-              href="https://www.tiktok.com/@dziths?is_from_webapp=1&sender_device=pc"
+              href={settings.tiktok_url}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-black hover:bg-gray-800 transition-colors px-4 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 text-white no-underline"
@@ -163,7 +165,7 @@ function Content() {
               <span className="hidden sm:inline">TikTok</span>
             </a>
             <a
-              href="https://saweria.co/dzithschess"
+              href={settings.saweria_url}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-gradient-to-r from-pink-600 to-red-600 hover:from-pink-700 hover:to-red-700 transition-colors px-4 py-3 rounded-lg font-semibold flex items-center justify-center gap-2 text-white no-underline"

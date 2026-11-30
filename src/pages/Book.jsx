@@ -4,7 +4,7 @@ import Footer from "../components/layout/Footer";
 import Cart from "../components/common/Cart";
 import useCartStore from "../store/cartStore";
 import useToast from "../hooks/useToast.jsx";
-import useGoogleSheetsBooks from "../hooks/useGoogleSheetsBooks.js";
+import useBooks from "../hooks/useBooks.js";
 import {
   ShoppingCart,
   Search,
@@ -26,7 +26,7 @@ import {
 import bookBg from "../assets/book-bg.jpg";
 
 function Book() {
-  const { books: sheetsBooks, loading, error } = useGoogleSheetsBooks();
+  const { books: sheetsBooks, loading, error } = useBooks();
   const [filteredBooks, setFilteredBooks] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [imageErrors, setImageErrors] = useState({});
@@ -325,13 +325,25 @@ function Book() {
 
         {/* Loading State */}
         {loading && (
-          <div className="flex justify-center items-center py-16">
-            <div className="text-center">
-              <Loader className="animate-spin w-12 h-12 mx-auto mb-4 text-red-600" />
-              <p className="text-lg text-gray-400 animate-pulse">
-                Memuat data buku...
-              </p>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="bg-zinc-900/80 rounded-2xl border border-white/10 p-6 flex flex-col sm:flex-row gap-6 animate-pulse"
+              >
+                <div className="w-full sm:w-44 h-60 bg-white/10 rounded-xl shrink-0" />
+                <div className="flex-1 space-y-3">
+                  <div className="flex gap-2">
+                    <div className="w-20 h-6 bg-white/10 rounded-full" />
+                    <div className="w-20 h-6 bg-white/10 rounded-full" />
+                  </div>
+                  <div className="w-3/4 h-6 bg-white/15 rounded-lg" />
+                  <div className="w-full h-16 bg-white/5 rounded-lg" />
+                  <div className="w-28 h-7 bg-yellow-400/20 rounded-lg" />
+                  <div className="w-full h-11 bg-white/15 rounded-xl" />
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

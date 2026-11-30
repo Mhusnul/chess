@@ -11,11 +11,14 @@ import {
   GraduationCap,
   Crown,
   ChevronDown,
+  Newspaper,
 } from "lucide-react";
 import useCartStore from "../../store/cartStore";
+import { useSiteSettings } from "../../hooks/useSiteSettings";
 import logo from "../../assets/logo1.png";
 
 const ModernNav = () => {
+  const settings = useSiteSettings();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(null); // desktop hover index
@@ -35,6 +38,7 @@ const ModernNav = () => {
     { label: "Home", href: "/", icon: Home },
     { label: "Kelas", href: "/class", icon: GraduationCap },
     { label: "Book", href: "/book", icon: BookOpen },
+    { label: "Blog", href: "/blog", icon: Newspaper },
     { label: "Komunitas", href: "/community", icon: Users },
     { label: "Contact", href: "/contact", icon: MessageSquare },
     {
@@ -44,12 +48,12 @@ const ModernNav = () => {
       submenu: [
         {
           label: "Saweria",
-          href: "https://saweria.co/dzithschess",
+          href: settings.saweria_url,
           external: true,
         },
         {
           label: "Sociabuzz",
-          href: "https://sociabuzz.com/dziths",
+          href: settings.sociabuzz_url,
           external: true,
         },
       ],
@@ -65,7 +69,12 @@ const ModernNav = () => {
       if (el) el.scrollIntoView({ behavior: "smooth" });
       return setIsMobileMenuOpen(false);
     }
-    window.location.href = href;
+    if (href === "#") return;
+    if (window.location.pathname !== href) {
+      window.history.pushState({}, "", href);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
     setIsMobileMenuOpen(false);
   };
 
