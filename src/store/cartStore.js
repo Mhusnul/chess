@@ -15,11 +15,15 @@ const useCartStore = create(
         const existingItem = currentItems.find((item) => item.id === book.id);
 
         if (existingItem) {
-          // Jika item sudah ada, tambah quantity
+          // Jika item sudah ada, tambah quantity & segarkan metadata harga terbaru
           set({
             items: currentItems.map((item) =>
               item.id === book.id
-                ? { ...item, quantity: item.quantity + 1 }
+                ? {
+                    ...item,
+                    ...book,
+                    quantity: item.quantity + 1,
+                  }
                 : item
             ),
           });
@@ -29,6 +33,16 @@ const useCartStore = create(
             items: [...currentItems, { ...book, quantity: 1 }],
           });
         }
+      },
+
+      syncItemPrices: (updatesById) => {
+        if (!updatesById || typeof updatesById !== "object") return;
+        set({
+          items: get().items.map((item) => {
+            const patch = updatesById[item.id];
+            return patch ? { ...item, ...patch } : item;
+          }),
+        });
       },
 
       removeFromCart: (bookId) => {

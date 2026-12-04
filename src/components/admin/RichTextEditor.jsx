@@ -191,22 +191,22 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
   };
 
   const btnCls = (active) =>
-    `p-2 rounded-lg text-sm transition ${
+    `cursor-pointer rounded-lg p-2 text-sm transition ${
       active
-        ? "bg-neutral-900 text-white"
-        : "text-neutral-700 hover:bg-neutral-100"
+        ? "bg-[#B19EEF] text-[#09090d]"
+        : "text-neutral-300 hover:bg-white/[0.08] hover:text-white"
     }`;
 
   return (
-    <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden focus-within:border-[#F4622A] focus-within:ring-4 focus-within:ring-[#F4622A]/10 transition">
+    <div className="overflow-hidden rounded-xl border border-white/[0.12] bg-[#0a0a0e] transition focus-within:border-[#B19EEF] focus-within:ring-2 focus-within:ring-[#B19EEF]/20">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 px-3 py-2 bg-neutral-50 border-b border-neutral-200">
+      <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.08] bg-[#16161e] px-3 py-2">
         {/* Pilihan Ukuran / Heading */}
         <select
           aria-label="Ukuran Teks"
           value={blockType}
           onChange={(e) => applyBlock(e.target.value)}
-          className="bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-neutral-800 focus:outline-none focus:border-[#F4622A] mr-1"
+          className="mr-1 rounded-lg border border-white/[0.12] bg-[#0a0a0e] px-2.5 py-1.5 text-xs font-medium text-[#fafafa] [color-scheme:dark] focus:border-[#B19EEF] focus:outline-none"
         >
           {BLOCK_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -215,7 +215,7 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
           ))}
         </select>
 
-        <span className="w-px h-5 bg-neutral-200 mx-1" />
+        <span className="mx-1 h-5 w-px bg-white/[0.1]" />
 
         {/* Bold, Italic, Underline */}
         <button
@@ -246,7 +246,7 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
           <Underline className="w-4 h-4" />
         </button>
 
-        <span className="w-px h-5 bg-neutral-200 mx-1" />
+        <span className="mx-1 h-5 w-px bg-white/[0.1]" />
 
         {/* List & Quote */}
         <button
@@ -277,16 +277,16 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
           <Quote className="w-4 h-4" />
         </button>
 
-        <span className="w-px h-5 bg-neutral-200 mx-1" />
+        <span className="mx-1 h-5 w-px bg-white/[0.1]" />
 
         {/* Sisipkan Gambar & Video */}
         <button
           type="button"
           onClick={() => openPanel("image")}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+          className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
             panel === "image"
-              ? "bg-[#F4622A] text-white"
-              : "bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+              ? "bg-[#B19EEF] font-semibold text-[#09090d]"
+              : "border border-white/[0.12] bg-[#0a0a0e] text-neutral-200 hover:border-white/25 hover:bg-white/[0.06]"
           }`}
         >
           <ImageIcon className="w-3.5 h-3.5" /> Gambar
@@ -294,10 +294,10 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
         <button
           type="button"
           onClick={() => openPanel("video")}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+          className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
             panel === "video"
-              ? "bg-[#F4622A] text-white"
-              : "bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+              ? "bg-[#B19EEF] font-semibold text-[#09090d]"
+              : "border border-white/[0.12] bg-[#0a0a0e] text-neutral-200 hover:border-white/25 hover:bg-white/[0.06]"
           }`}
         >
           <Video className="w-3.5 h-3.5" /> Video YT / TikTok
@@ -306,21 +306,21 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
 
       {/* Panel Sisip Gambar */}
       {panel === "image" && (
-        <div className="p-3.5 bg-orange-50/70 border-b border-orange-200/80 space-y-2.5">
+        <div className="space-y-2.5 border-b border-[#B19EEF]/25 bg-[#161522] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-neutral-800">
+            <span className="text-xs font-semibold text-[#fafafa]">
               Sisipkan Gambar ke Artikel
             </span>
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="p-1 rounded hover:bg-orange-100"
+              className="cursor-pointer rounded p-1 text-neutral-400 transition hover:bg-white/[0.08] hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
               <input
                 ref={fileRef}
@@ -333,10 +333,10 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
                 type="button"
                 disabled={uploadingImg}
                 onClick={() => fileRef.current?.click()}
-                className="w-full flex items-center justify-center gap-1.5 bg-white border border-dashed border-neutral-300 hover:border-[#F4622A] rounded-xl py-2 px-3 text-xs font-medium text-neutral-700"
+                className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/[0.18] bg-[#0a0a0e] px-3 py-2 text-xs font-medium text-neutral-300 transition hover:border-[#B19EEF]/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {uploadingImg ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F4622A]" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B19EEF]" />
                 ) : (
                   <Upload className="w-3.5 h-3.5" />
                 )}
@@ -347,7 +347,7 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
               value={imgUrl}
               onChange={(e) => setImgUrl(e.target.value)}
               placeholder="Atau tempel URL gambar..."
-              className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#F4622A]"
+              className="w-full rounded-lg border border-white/[0.12] bg-[#0a0a0e] px-3 py-2 text-xs text-[#fafafa] placeholder:text-neutral-500 focus:border-[#B19EEF] focus:outline-none"
             />
           </div>
 
@@ -356,33 +356,33 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
               value={imgCaption}
               onChange={(e) => setImgCaption(e.target.value)}
               placeholder="Keterangan gambar / caption (opsional)"
-              className="flex-1 bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#F4622A]"
+              className="flex-1 rounded-lg border border-white/[0.12] bg-[#0a0a0e] px-3 py-2 text-xs text-[#fafafa] placeholder:text-neutral-500 focus:border-[#B19EEF] focus:outline-none"
             />
             <button
               type="button"
               disabled={uploadingImg}
               onClick={confirmInsertImage}
-              className="inline-flex items-center gap-1 bg-neutral-900 hover:bg-neutral-700 text-white text-xs font-semibold px-4 py-2 rounded-xl"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-gradient-to-b from-[#fafafa] to-[#e4e4e7] px-4 py-2 text-xs font-semibold text-[#0a0a0a] shadow-sm transition hover:brightness-105 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" /> Sisipkan
             </button>
           </div>
 
-          {panelError && <p className="text-xs text-red-600">{panelError}</p>}
+          {panelError && <p className="text-xs text-red-300">{panelError}</p>}
         </div>
       )}
 
       {/* Panel Sisip Video YouTube / TikTok */}
       {panel === "video" && (
-        <div className="p-3.5 bg-orange-50/70 border-b border-orange-200/80 space-y-2.5">
+        <div className="space-y-2.5 border-b border-[#B19EEF]/25 bg-[#161522] p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-neutral-800">
+            <span className="text-xs font-semibold text-[#fafafa]">
               Sisipkan Video YouTube atau TikTok
             </span>
             <button
               type="button"
               onClick={() => setPanel(null)}
-              className="p-1 rounded hover:bg-orange-100"
+              className="cursor-pointer rounded p-1 text-neutral-400 transition hover:bg-white/[0.08] hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -396,18 +396,18 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
                 setPanelError("");
               }}
               placeholder="Tempel link YouTube / Shorts / TikTok (contoh: https://www.tiktok.com/@user/video/123...)"
-              className="flex-1 bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#F4622A]"
+              className="flex-1 rounded-lg border border-white/[0.12] bg-[#0a0a0e] px-3 py-2 text-xs text-[#fafafa] placeholder:text-neutral-500 focus:border-[#B19EEF] focus:outline-none"
             />
             <button
               type="button"
               onClick={confirmInsertVideo}
-              className="inline-flex items-center gap-1 bg-neutral-900 hover:bg-neutral-700 text-white text-xs font-semibold px-4 py-2 rounded-xl shrink-0"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-gradient-to-b from-[#fafafa] to-[#e4e4e7] px-4 py-2 text-xs font-semibold text-[#0a0a0a] shadow-sm transition hover:brightness-105"
             >
               <Check className="w-3.5 h-3.5" /> Sisipkan
             </button>
           </div>
 
-          {panelError && <p className="text-xs text-red-600">{panelError}</p>}
+          {panelError && <p className="text-xs text-red-300">{panelError}</p>}
         </div>
       )}
 
@@ -421,7 +421,7 @@ const RichTextEditor = ({ value, onChange, onUploadStateChange }) => {
         onMouseUp={updateToolbarState}
         onBlur={saveSelection}
         data-placeholder="Tulis isi artikel di sini... Gunakan toolbar di atas untuk Heading (H1/H2/H3), Bold, Italic, Underline, Gambar, atau Video YouTube/TikTok."
-        className="blog-editor-prose min-h-[320px] max-h-[540px] overflow-y-auto px-4 py-3.5 text-sm text-neutral-900 focus:outline-none"
+        className="blog-editor-prose min-h-[320px] max-h-[540px] overflow-y-auto px-4 py-3.5 text-sm text-[#e4e4e7] focus:outline-none"
       />
     </div>
   );

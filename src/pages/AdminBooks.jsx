@@ -1,7 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Pencil, Trash2, Loader2, Eye, EyeOff, Search, Upload, ImageOff } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
+  ImageOff,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import AdminLayout from "../components/admin/AdminLayout";
-import { Drawer, Field, Section, Toggle, TableSkeleton, ConfirmModal, inputCls } from "../components/admin/FormKit";
+import SpotlightCard from "../components/reactbits/SpotlightCard";
+import CountUp from "../components/reactbits/CountUp";
+import {
+  AdminPageHeader,
+  RB_DANGER_BTN,
+  RB_INPUT,
+  RB_PANEL,
+  RB_PANEL_BODY,
+  RB_PANEL_FOOT,
+  RB_PANEL_HEAD,
+  RB_PRIMARY_BTN,
+  RB_SEARCH_INPUT,
+  RB_SECONDARY_BTN,
+  RB_SEG_ITEM,
+  RB_SEG_TRACK,
+  RbConfirmModal,
+  RbDrawer,
+  RbField,
+  RbSection,
+  RbTableSkeleton,
+  RbToggle,
+} from "../components/admin/FormKit";
 import { supabase } from "../utils/supabase";
 import { formatRupiah } from "../hooks/useCourseDataFixed";
 
@@ -12,17 +48,18 @@ const EMPTY = {
   price: 0,
   category: "Opening",
   cover: "",
+  ebook_file_path: "",
+  ebook_file_name: "",
   is_active: true,
   sort_order: 0,
 };
-
-
 
 const PAGE = 15;
 
 const AdminBooks = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("All");
@@ -30,25 +67,39 @@ const AdminBooks = () => {
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const fileRef = useRef(null);
+  const pdfRef = useRef(null);
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     const { data, error: err } = await supabase
       .from("books")
       .select("*")
       .order("sort_order", { ascending: true })
       .order("id", { ascending: true });
     if (err) setError(err.message);
-    else setRows(data);
+    else setRows(data || []);
     setLoading(false);
-  };
+    setRefreshing(false);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, []);
+    load(false);
+  }, [load]);
+
+  const stats = useMemo(
+    () => ({
+      total: rows.length,
+      active: rows.filter((r) => r.is_active).length,
+      withPdf: rows.filter((r) => Boolean(r.ebook_file_path)).length,
+      hidden: rows.filter((r) => !r.is_active).length,
+    }),
+    [rows],
+  );
 
   const categories = useMemo(
     () => ["All", ...new Set(rows.map((r) => r.category).filter(Boolean))],
@@ -68,12 +119,16 @@ const AdminBooks = () => {
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const visible = filtered.slice((page - 1) * PAGE, page * PAGE);
+  const rangeStart = filtered.length === 0 ? 0 : (page - 1) * PAGE + 1;
+  const rangeEnd = Math.min(page * PAGE, filtered.length);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const uploadCover = async (file) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return setError("Ukuran cover maksimal 5 MB.");
+    if (file.size > 5 * 1024 * 1024) {
+      return setError("Ukuran cover maksimal 5 MB.");
+    }
     setUploading(true);
     setError("");
     const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
@@ -88,6 +143,46 @@ const AdminBooks = () => {
     const { data } = supabase.storage.from("book-covers").getPublicUrl(path);
     set("cover", data.publicUrl);
     setUploading(false);
+  };
+
+  const uploadPdf = async (file) => {
+    if (!file) return;
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) return setError("File e-book harus berformat PDF (.pdf).");
+    if (file.size > 50 * 1024 * 1024) {
+      return setError("Ukuran file PDF maksimal 50 MB.");
+    }
+    setUploadingPdf(true);
+    setError("");
+    const path = `catalog/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+    const { error: err } = await supabase.storage
+      .from("ebook-files")
+      .upload(path, file, {
+        contentType: "application/pdf",
+        cacheControl: "3600",
+      });
+    setUploadingPdf(false);
+    if (err) return setError("Upload PDF gagal: " + err.message);
+    setForm((f) => ({
+      ...f,
+      ebook_file_path: path,
+      ebook_file_name: file.name,
+    }));
+  };
+
+  const previewPdf = async (path) => {
+    if (!path) return;
+    const { data, error: err } = await supabase.storage
+      .from("ebook-files")
+      .createSignedUrl(path, 3600);
+    if (err || !data?.signedUrl) {
+      return setError(
+        "Gagal membuka PDF: " + (err?.message || "URL tidak ditemukan"),
+      );
+    }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   };
 
   const save = async (e) => {
@@ -105,181 +200,315 @@ const AdminBooks = () => {
     setSaving(false);
     if (err) return setError(err.message);
     setForm(null);
-    load();
+    load(false);
   };
 
   const confirmRemove = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
-    const { error: err } = await supabase.from("books").delete().eq("id", deleteTarget.id);
+    const { error: err } = await supabase
+      .from("books")
+      .delete()
+      .eq("id", deleteTarget.id);
     setDeleting(false);
     setDeleteTarget(null);
     if (err) return setError(err.message);
-    load();
+    load(false);
   };
 
   const toggleActive = async (row) => {
+    setError("");
     const { error: err } = await supabase
       .from("books")
       .update({ is_active: !row.is_active })
       .eq("id", row.id);
     if (err) return setError(err.message);
-    setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, is_active: !r.is_active } : r)));
+    setRows((rs) =>
+      rs.map((r) => (r.id === row.id ? { ...r, is_active: !r.is_active } : r)),
+    );
   };
 
   return (
     <AdminLayout>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h1 className="text-3xl font-bold">Kelola Buku</h1>
-          <p className="text-sm text-neutral-500">{rows.length} buku terdaftar</p>
-        </div>
-        <button
-          onClick={() => setForm({ ...EMPTY, sort_order: rows.length + 1 })}
-          className="flex items-center gap-2 bg-neutral-900 hover:bg-neutral-700 text-white font-semibold rounded-full px-5 py-2.5 text-sm"
-        >
-          <Plus className="w-4 h-4" /> Tambah Buku
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-3 mb-4">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-neutral-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari judul / kategori / bahasa..."
-            className={`${inputCls} pl-9 bg-white`}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {categories.map((c) => (
+      <AdminPageHeader
+        eyebrow="Katalog & File E-Book"
+        icon={BookOpen}
+        title="Kelola Buku"
+        subtitle={`${stats.total} judul buku terdaftar • ${stats.withPdf} sudah memiliki file PDF default.`}
+        actions={
+          <>
             <button
-              key={c}
-              onClick={() => setCatFilter(c)}
-              className={`text-sm rounded-full px-4 py-2 ${
-                catFilter === c ? "bg-neutral-900 text-white" : "bg-white text-neutral-600 hover:bg-neutral-200"
-              }`}
+              type="button"
+              disabled={refreshing}
+              onClick={() => load(true)}
+              className={`${RB_SECONDARY_BTN} h-9`}
             >
-              {c}
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[#B19EEF] ${
+                  refreshing ? "animate-spin" : ""
+                }`}
+              />
+              <span>{refreshing ? "Memuat…" : "Refresh"}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setForm({ ...EMPTY, sort_order: rows.length + 1 })}
+              className={`${RB_PRIMARY_BTN} h-9`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Tambah Buku</span>
+            </button>
+          </>
+        }
+      />
+
+      {/* 4-Column KPI Strip */}
+      <SpotlightCard
+        spotlightColor="rgba(177, 158, 239, 0.14)"
+        className="mb-5 rounded-2xl border-white/[0.09] bg-[#111116]"
+      >
+        <div className="relative z-10 grid grid-cols-2 divide-y divide-white/[0.07] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Total Buku</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-[#fafafa]">
+              <CountUp to={stats.total} duration={0.7} />
+            </p>
+          </div>
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Aktif di Katalog</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-emerald-300">
+              <CountUp to={stats.active} duration={0.7} />
+            </p>
+          </div>
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Siap PDF Default</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-[#B19EEF]">
+              <CountUp to={stats.withPdf} duration={0.7} />
+            </p>
+          </div>
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Disembunyikan</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-amber-300">
+              <CountUp to={stats.hidden} duration={0.7} />
+            </p>
+          </div>
         </div>
-      </div>
+      </SpotlightCard>
 
       {error && (
-        <div className="mb-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm px-3 py-2">
+        <div className="mb-4 rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto bg-white rounded-3xl shadow-sm p-3">
-        <table className="w-full text-sm">
-          <thead className="text-left text-neutral-500 bg-neutral-50">
-            <tr>
-              <th className="p-3 rounded-l-xl font-medium">Buku</th>
-              <th className="p-3 font-medium">Kategori</th>
-              <th className="p-3 font-medium">Bahasa</th>
-              <th className="p-3 font-medium">Harga</th>
-              <th className="p-3 font-medium">Status</th>
-              <th className="p-3 text-right rounded-r-xl font-medium">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <TableSkeleton cols={6} rows={6} />
-            ) : visible.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-neutral-500">
-                  Tidak ada buku.
-                </td>
-              </tr>
-            ) : (
-              visible.map((r) => (
-                <tr key={r.id} className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50">
-                  <td className="p-3">
-                    <div className="flex items-center gap-3 max-w-md">
-                      {r.cover ? (
-                        <img src={r.cover} alt="" loading="lazy" className="w-10 h-14 object-cover rounded-md bg-neutral-100 shrink-0" />
-                      ) : (
-                        <span className="w-10 h-14 rounded-md bg-neutral-100 flex items-center justify-center shrink-0">
-                          <ImageOff className="w-4 h-4 text-neutral-400" />
-                        </span>
-                      )}
-                      <span className="font-semibold line-clamp-2">{r.title}</span>
-                    </div>
-                  </td>
-                  <td className="p-3 text-neutral-500">{r.category}</td>
-                  <td className="p-3 text-neutral-500">{r.bahasa}</td>
-                  <td className="p-3 font-semibold text-[#F4622A]">{formatRupiah(r.price)}</td>
-                  <td className="p-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs ${
-                        r.is_active ? "bg-green-100 text-green-700" : "bg-neutral-100 text-neutral-500"
-                      }`}
-                    >
-                      {r.is_active ? "Aktif" : "Disembunyikan"}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex justify-end gap-1">
-                      <button title={r.is_active ? "Sembunyikan" : "Tampilkan"} onClick={() => toggleActive(r)} className="p-2 rounded-lg hover:bg-neutral-100">
-                        {r.is_active ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                      </button>
-                      <button title="Edit" onClick={() => setForm(r)} className="p-2 rounded-lg hover:bg-neutral-100">
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button title="Hapus" onClick={() => setDeleteTarget(r)} className="p-2 rounded-lg hover:bg-red-50 text-red-500">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
+      <div className={RB_PANEL}>
+        <div className={RB_PANEL_HEAD}>
+          <div className={RB_SEG_TRACK}>
+            {categories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCatFilter(c)}
+                className={RB_SEG_ITEM(catFilter === c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari judul, kategori, bahasa…"
+              className={RB_SEARCH_INPUT}
+            />
+          </div>
+        </div>
+
+        <div className={RB_PANEL_BODY}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b border-white/[0.07] bg-[#111116]/60 font-mono text-[11px] uppercase tracking-wider text-neutral-400">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Buku</th>
+                  <th className="px-4 py-3 font-medium">Kategori</th>
+                  <th className="px-4 py-3 font-medium">Bahasa</th>
+                  <th className="px-4 py-3 font-medium">Harga</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Aksi</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {loading ? (
+                  <RbTableSkeleton cols={6} rows={6} />
+                ) : visible.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-4 py-12 text-center text-sm text-neutral-500"
+                    >
+                      Tidak ada buku yang sesuai dengan filter.
+                    </td>
+                  </tr>
+                ) : (
+                  visible.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="transition hover:bg-white/[0.025]"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="flex max-w-md items-center gap-3">
+                          {r.cover ? (
+                            <img
+                              src={r.cover}
+                              alt=""
+                              loading="lazy"
+                              className="h-14 w-10 shrink-0 rounded-md border border-white/[0.08] bg-[#16161d] object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-14 w-10 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-[#16161d]">
+                              <ImageOff className="h-4 w-4 text-neutral-500" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <span className="line-clamp-2 font-medium text-[#fafafa]">
+                              {r.title}
+                            </span>
+                            {r.ebook_file_path && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
+                                <FileText className="h-2.5 w-2.5" /> PDF
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-neutral-300">
+                          {r.category || "-"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-neutral-400">
+                        {r.bahasa || "-"}
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-xs font-semibold text-[#fafafa]">
+                        {formatRupiah(r.price)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            r.is_active
+                              ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                              : "border border-white/[0.1] bg-white/[0.04] text-neutral-400"
+                          }`}
+                        >
+                          {r.is_active ? "Aktif" : "Draft"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            title={r.is_active ? "Sembunyikan" : "Tampilkan"}
+                            onClick={() => toggleActive(r)}
+                            className={`${RB_SECONDARY_BTN} h-7 w-7 px-0`}
+                          >
+                            {r.is_active ? (
+                              <Eye className="h-3.5 w-3.5 text-emerald-300" />
+                            ) : (
+                              <EyeOff className="h-3.5 w-3.5 text-neutral-400" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            title="Edit"
+                            onClick={() => setForm(r)}
+                            className={`${RB_SECONDARY_BTN} h-7 w-7 px-0`}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-[#B19EEF]" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Hapus"
+                            onClick={() => setDeleteTarget(r)}
+                            className={`${RB_DANGER_BTN} h-7 w-7 px-0`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className={RB_PANEL_FOOT}>
+          <span className="font-mono text-[11px] text-neutral-400">
+            Menampilkan {rangeStart}–{rangeEnd} dari {filtered.length} buku
+          </span>
+          {pages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page === 1}
+                onClick={() => setPage((p) => p - 1)}
+                className={`${RB_SECONDARY_BTN} h-8 px-3`}
+              >
+                Sebelumnya
+              </button>
+              <span className="font-mono text-xs text-neutral-400">
+                {page} / {pages}
+              </span>
+              <button
+                type="button"
+                disabled={page === pages}
+                onClick={() => setPage((p) => p + 1)}
+                className={`${RB_SECONDARY_BTN} h-8 px-3`}
+              >
+                Berikutnya
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-2 mt-4 text-sm">
-          <button disabled={page === 1} onClick={() => setPage((p) => p - 1)} className="px-4 py-2 rounded-full bg-white disabled:opacity-40">
-            Sebelumnya
-          </button>
-          <span className="text-neutral-500">
-            {page} / {pages}
-          </span>
-          <button disabled={page === pages} onClick={() => setPage((p) => p + 1)} className="px-4 py-2 rounded-full bg-white disabled:opacity-40">
-            Berikutnya
-          </button>
-        </div>
-      )}
-
-      <ConfirmModal
+      <RbConfirmModal
         open={!!deleteTarget}
         title="Hapus Buku?"
-        message={deleteTarget ? `Buku "${deleteTarget.title}" akan dihapus permanen dari katalog.` : ""}
+        message={
+          deleteTarget
+            ? `Buku "${deleteTarget.title}" akan dihapus permanen dari katalog.`
+            : ""
+        }
         loading={deleting}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmRemove}
       />
 
       {form && (
-        <Drawer
+        <RbDrawer
           title={form.id ? "Edit Buku" : "Tambah Buku"}
           subtitle={form.id ? `ID #${form.id}` : "Isi detail buku baru"}
           onClose={() => setForm(null)}
           onSubmit={save}
           saving={saving}
-          disabled={uploading}
+          disabled={uploading || uploadingPdf}
         >
-          <Section title="Cover">
-            <div className="flex gap-4 items-start">
-              <div className="w-28 aspect-[3/4] shrink-0 rounded-2xl bg-white border border-neutral-200 overflow-hidden flex items-center justify-center">
+          <RbSection title="Cover">
+            <div className="flex items-start gap-4">
+              <div className="flex aspect-[3/4] w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.1] bg-[#0a0a0e]">
                 {form.cover ? (
-                  <img src={form.cover} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={form.cover}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
-                  <ImageOff className="w-6 h-6 text-neutral-300" />
+                  <ImageOff className="h-6 w-6 text-neutral-600" />
                 )}
               </div>
               <div className="flex-1 space-y-3">
@@ -294,56 +523,190 @@ const AdminBooks = () => {
                   type="button"
                   disabled={uploading}
                   onClick={() => fileRef.current?.click()}
-                  className="w-full flex flex-col items-center justify-center gap-1 border-2 border-dashed border-neutral-300 hover:border-[#F4622A] hover:bg-[#F4622A]/5 rounded-2xl py-5 text-sm text-neutral-600 transition disabled:opacity-60"
+                  className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/[0.18] bg-[#0a0a0e] py-5 text-sm text-neutral-300 transition hover:border-[#B19EEF]/60 hover:bg-[#B19EEF]/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {uploading ? <Loader2 className="w-5 h-5 animate-spin text-[#F4622A]" /> : <Upload className="w-5 h-5" />}
-                  <span className="font-medium">{uploading ? "Mengunggah..." : "Upload gambar"}</span>
-                  <span className="text-xs text-neutral-400">JPG, PNG, WebP • maks 5 MB</span>
+                  {uploading ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-[#B19EEF]" />
+                  ) : (
+                    <Upload className="h-5 w-5 text-[#B19EEF]" />
+                  )}
+                  <span className="font-medium">
+                    {uploading ? "Mengunggah..." : "Upload gambar"}
+                  </span>
+                  <span className="text-xs text-neutral-500">
+                    JPG, PNG, WebP • maks 5 MB
+                  </span>
                 </button>
-                <Field label="atau tempel URL gambar">
-                  <input className={inputCls} placeholder="https://..." value={form.cover} onChange={(e) => set("cover", e.target.value)} />
-                </Field>
+                <RbField label="atau tempel URL gambar">
+                  <input
+                    className={RB_INPUT}
+                    placeholder="https://..."
+                    value={form.cover}
+                    onChange={(e) => set("cover", e.target.value)}
+                  />
+                </RbField>
               </div>
             </div>
-          </Section>
+          </RbSection>
 
-          <Section title="Informasi Buku">
-            <Field label="Judul" required>
-              <input required className={inputCls} value={form.title} onChange={(e) => set("title", e.target.value)} />
-            </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Kategori" required hint="Opening / Middlegame / Endgame">
-                <input required list="book-cats" className={inputCls} value={form.category} onChange={(e) => set("category", e.target.value)} />
+          <RbSection title="File E-Book (PDF Default)">
+            <input
+              ref={pdfRef}
+              type="file"
+              accept="application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) uploadPdf(file);
+              }}
+            />
+
+            {form.ebook_file_path ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] px-4 py-3 text-sm">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FileText className="h-5 w-5 shrink-0 text-emerald-300" />
+                  <span className="truncate font-medium text-[#fafafa]">
+                    {form.ebook_file_name || "ebook.pdf"}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => previewPdf(form.ebook_file_path)}
+                    className={`${RB_SECONDARY_BTN} h-8 px-2.5`}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Pratinjau
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pdfRef.current?.click()}
+                    disabled={uploadingPdf}
+                    className={`${RB_SECONDARY_BTN} h-8 px-2.5`}
+                  >
+                    Ganti PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        ebook_file_path: "",
+                        ebook_file_name: "",
+                      }))
+                    }
+                    className={`${RB_DANGER_BTN} h-8 w-8 px-0`}
+                    title="Hapus PDF default"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={uploadingPdf}
+                onClick={() => pdfRef.current?.click()}
+                className="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/[0.18] bg-[#0a0a0e] px-4 py-5 text-sm text-neutral-300 transition hover:border-[#B19EEF]/60 hover:bg-[#B19EEF]/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {uploadingPdf ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-[#B19EEF]" />
+                ) : (
+                  <Upload className="h-5 w-5 text-[#B19EEF]" />
+                )}
+                <span className="font-medium">
+                  {uploadingPdf
+                    ? "Mengunggah PDF..."
+                    : "Upload PDF Default Buku"}
+                </span>
+                <span className="text-center text-xs text-neutral-500">
+                  PDF • maks 50 MB (otomatis tersedia untuk pembeli
+                  terverifikasi, bisa dioverride per pesanan)
+                </span>
+              </button>
+            )}
+          </RbSection>
+
+          <RbSection title="Informasi Buku">
+            <RbField label="Judul" required>
+              <input
+                required
+                className={RB_INPUT}
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+              />
+            </RbField>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <RbField
+                label="Kategori"
+                required
+                hint="Opening / Middlegame / Endgame"
+              >
+                <input
+                  required
+                  list="book-cats"
+                  className={RB_INPUT}
+                  value={form.category}
+                  onChange={(e) => set("category", e.target.value)}
+                />
                 <datalist id="book-cats">
-                  {categories.filter((c) => c !== "All").map((c) => (
-                    <option key={c} value={c} />
-                  ))}
+                  {categories
+                    .filter((c) => c !== "All")
+                    .map((c) => (
+                      <option key={c} value={c} />
+                    ))}
                 </datalist>
-              </Field>
-              <Field label="Bahasa">
-                <input className={inputCls} value={form.bahasa} onChange={(e) => set("bahasa", e.target.value)} />
-              </Field>
-              <Field label="Harga (Rp)" required hint={formatRupiah(Number(form.price) || 0)}>
-                <input required type="number" min="0" step="1000" className={inputCls} value={form.price} onChange={(e) => set("price", e.target.value)} />
-              </Field>
-              <Field label="Urutan tampil" hint="Kecil tampil duluan">
-                <input type="number" className={inputCls} value={form.sort_order} onChange={(e) => set("sort_order", e.target.value)} />
-              </Field>
+              </RbField>
+              <RbField label="Bahasa">
+                <input
+                  className={RB_INPUT}
+                  value={form.bahasa}
+                  onChange={(e) => set("bahasa", e.target.value)}
+                />
+              </RbField>
+              <RbField
+                label="Harga (Rp)"
+                required
+                hint={formatRupiah(Number(form.price) || 0)}
+              >
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="1000"
+                  className={RB_INPUT}
+                  value={form.price}
+                  onChange={(e) => set("price", e.target.value)}
+                />
+              </RbField>
+              <RbField label="Urutan tampil" hint="Kecil tampil duluan">
+                <input
+                  type="number"
+                  className={RB_INPUT}
+                  value={form.sort_order}
+                  onChange={(e) => set("sort_order", e.target.value)}
+                />
+              </RbField>
             </div>
-            <Field label="Deskripsi">
-              <textarea rows={6} className={`${inputCls} leading-relaxed`} value={form.deskripsi} onChange={(e) => set("deskripsi", e.target.value)} />
-            </Field>
-          </Section>
+            <RbField label="Deskripsi">
+              <textarea
+                rows={6}
+                className={`${RB_INPUT} leading-relaxed`}
+                value={form.deskripsi}
+                onChange={(e) => set("deskripsi", e.target.value)}
+              />
+            </RbField>
+          </RbSection>
 
-          <Section title="Visibilitas">
-            <Toggle
+          <RbSection title="Visibilitas">
+            <RbToggle
               checked={form.is_active}
               onChange={(v) => set("is_active", v)}
               label="Tampilkan di website"
               description="Matikan untuk menyimpan sebagai draft"
             />
-          </Section>
-        </Drawer>
+          </RbSection>
+        </RbDrawer>
       )}
     </AdminLayout>
   );

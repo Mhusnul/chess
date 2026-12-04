@@ -1,287 +1,525 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Menu,
-  X,
-  ShoppingCart,
-  Home,
-  Users,
-  BookOpen,
-  MessageSquare,
-  Heart,
-  GraduationCap,
-  Crown,
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
+import {
+  ArrowUpRight,
   ChevronDown,
-  Newspaper,
+  Menu,
+  Shield,
+  ShoppingCart,
+  User,
+  X,
 } from "lucide-react";
 import useCartStore from "../../store/cartStore";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
+import { useAuth } from "../../hooks/useAuth";
 import logo from "../../assets/logo1.png";
+
+const EASE = [0.22, 1, 0.36, 1];
+
+const NAV_ITEMS = [
+  { id: "home", label: "Home", href: "/", match: ["/"] },
+  { id: "class", label: "Kelas", href: "/class", match: ["/class", "/kelas"] },
+  { id: "book", label: "Book", href: "/book", match: ["/book", "/books"] },
+  { id: "blog", label: "Blog", href: "/blog", match: ["/blog"], prefix: true },
+  {
+    id: "community",
+    label: "Komunitas",
+    href: "/community",
+    match: ["/community", "/komunitas"],
+  },
+  {
+    id: "contact",
+    label: "Kontak",
+    href: "/contact",
+    match: ["/contact", "/kontak"],
+  },
+];
+
+const normalizePath = (pathname) => pathname.replace(/\/+$/, "") || "/";
+
+const getActiveIndex = (path) =>
+  NAV_ITEMS.findIndex((item) => {
+    if (item.prefix && path.startsWith(`${item.href}/`)) return true;
+    return item.match.includes(path);
+  });
+
+const navigateTo = (href) => {
+  if (!href) return;
+  const targetPath = normalizePath(href);
+  const currentPath = normalizePath(window.location.pathname);
+
+  if (currentPath !== targetPath) {
+    window.history.pushState({}, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a0a]";
 
 const ModernNav = () => {
   const settings = useSiteSettings();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState(null); // desktop hover index
-  const [mobileOpenIndex, setMobileOpenIndex] = useState(null); // mobile submenu index
-  const [dropdownTimer, setDropdownTimer] = useState(null); // timer for hover delay
-  const { items } = useCartStore();
+  const reduce = useReducedMotion();
+  const [condensed, setCondensed] = useState(false);
+  const [activePath, setActivePath] = useState(() =>
+    normalizePath(window.location.pathname),
+  );
+  const [open, setOpen] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(false);
+  const frame = useRef(0);
+  const headerRef = useRef(null);
+  const donateTimerRef = useRef(null);
 
+  const { user, profile, isAdminUser } = useAuth();
+  const { items } = useCartStore();
   const totalItems = items.reduce((sum, it) => sum + (it.quantity || 0), 0);
+  const firstName = (
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.email?.split("@")[0] ||
+    "Akun"
+  ).split(" ")[0];
+
+  const active = getActiveIndex(activePath);
+  const mobileLabel =
+    active >= 0
+      ? NAV_ITEMS[active].label
+      : activePath === "/checkout"
+        ? "Keranjang"
+        : activePath === "/account" || activePath === "/profile"
+          ? "Akun Saya"
+          : activePath === "/login"
+            ? "Masuk"
+            : activePath === "/register"
+              ? "Daftar"
+              : "Dziths Chess";
 
   useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
+    const onPop = () => setActivePath(normalizePath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const navItems = [
-    { label: "Home", href: "/", icon: Home },
-    { label: "Kelas", href: "/class", icon: GraduationCap },
-    { label: "Book", href: "/book", icon: BookOpen },
-    { label: "Blog", href: "/blog", icon: Newspaper },
-    { label: "Komunitas", href: "/community", icon: Users },
-    { label: "Contact", href: "/contact", icon: MessageSquare },
-    {
-      label: "Donasi",
-      href: "#",
-      icon: Heart,
-      submenu: [
-        {
-          label: "Saweria",
-          href: settings.saweria_url,
-          external: true,
-        },
-        {
-          label: "Sociabuzz",
-          href: settings.sociabuzz_url,
-          external: true,
-        },
-      ],
-    },
-  ];
+  useEffect(() => {
+    const doc = headerRef.current?.ownerDocument ?? document;
+    const win = doc.defaultView ?? window;
 
-  const handleNavClick = (href, external = false) => {
-    if (external) return window.open(href, "_blank", "noopener,noreferrer");
-    if (href.startsWith("/#")) {
-      if (window.location.pathname !== "/")
-        return (window.location.href = href);
-      const el = document.querySelector(href.replace("/", ""));
-      if (el) el.scrollIntoView({ behavior: "smooth" });
-      return setIsMobileMenuOpen(false);
-    }
-    if (href === "#") return;
-    if (window.location.pathname !== href) {
-      window.history.pushState({}, "", href);
-      window.dispatchEvent(new PopStateEvent("popstate"));
-      window.scrollTo({ top: 0, behavior: "instant" });
-    }
-    setIsMobileMenuOpen(false);
+    const update = () => {
+      frame.current = 0;
+      setCondensed(win.scrollY > 24);
+    };
+
+    const onScroll = () => {
+      if (!frame.current) frame.current = win.requestAnimationFrame(update);
+    };
+
+    update();
+    win.addEventListener("scroll", onScroll, { passive: true });
+    win.addEventListener("resize", onScroll);
+    return () => {
+      win.removeEventListener("scroll", onScroll);
+      win.removeEventListener("resize", onScroll);
+      if (frame.current) win.cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      if (mq.matches) setOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        setDonateOpen(false);
+      }
+    };
+    const onPointerDown = (event) => {
+      if (headerRef.current && !headerRef.current.contains(event.target)) {
+        setOpen(false);
+        setDonateOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, []);
+
+  const handleLinkClick = (event, href) => {
+    event.preventDefault();
+    setOpen(false);
+    setDonateOpen(false);
+    navigateTo(href);
   };
 
+  const layoutTransition = { duration: reduce ? 0 : 0.45, ease: EASE };
+  const pillTransition = reduce
+    ? { duration: 0 }
+    : { type: "spring", bounce: 0, duration: 0.4 };
+
   return (
-    <nav
-      className={`fixed top-0 w-full z-50 transition-shadow ${
-        isScrolled ? "backdrop-blur bg-black/70 shadow-md" : "bg-black/80"
-      }`}
+    <div
+      ref={headerRef}
+      className="pointer-events-none fixed inset-x-0 top-0 z-50 px-4 pt-3 sm:px-6 lg:px-8 font-jakarta"
     >
-      <div className="max-w-7xl mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
-          <a
-            href="/"
-            className="flex items-center space-x-2 hover:opacity-80 transition-opacity duration-300"
+      <LayoutGroup>
+        <div className="mx-auto flex w-full max-w-[1400px] justify-center">
+          <motion.nav
+            layout
+            aria-label="Primary"
+            initial={{ opacity: 0, y: reduce ? 0 : -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              layout: layoutTransition,
+              duration: 0.6,
+              ease: EASE,
+            }}
+            style={{ borderRadius: 9999 }}
+            className={`pointer-events-auto relative flex items-center ${
+              condensed
+                ? "h-14 w-full gap-2 bg-[#141414]/90 backdrop-blur-xl pl-[14px] pr-1.5 shadow-[0_12px_36px_-12px_rgba(0,0,0,0.75)] ring-1 ring-white/10 lg:w-auto lg:gap-5"
+                : "h-16 w-full justify-between gap-6 bg-transparent"
+            }`}
           >
-            <img src={logo} alt="Dziths Chess" className="h-8 sm:h-10 w-auto" />
-            <span className="text-lg sm:text-xl font-bold text-white hidden sm:block">
-              Dziths Chess
-            </span>
-          </a>
+            <motion.a
+              layout="position"
+              transition={layoutTransition}
+              href="/"
+              onClick={(e) => handleLinkClick(e, "/")}
+              className={`flex shrink-0 items-center gap-2.5 rounded-full text-white ${focusRing}`}
+            >
+              <img
+                src={logo}
+                alt="Dziths Chess"
+                className="h-7 w-7 rounded-full object-contain"
+              />
+              <span className="text-[15px] font-medium tracking-tight text-white">
+                Dziths Chess
+              </span>
+            </motion.a>
 
-          {/* Desktop nav */}
-          <div className="hidden md:flex items-center space-x-8">
-            {navItems.map((item, idx) => {
-              if (item.submenu) {
+            <motion.ul
+              layout="position"
+              transition={layoutTransition}
+              className={`hidden items-center lg:flex ${
+                condensed ? "" : "absolute left-1/2 -translate-x-1/2"
+              }`}
+            >
+              {NAV_ITEMS.map((item, index) => {
+                const isActive = active === index;
                 return (
-                  <div
-                    key={idx}
-                    className="relative"
-                    onMouseEnter={() => {
-                      if (dropdownTimer) clearTimeout(dropdownTimer);
-                      setOpenDropdown(idx);
-                    }}
-                    onMouseLeave={() => {
-                      const timer = setTimeout(() => {
-                        setOpenDropdown(null);
-                      }, 250);
-                      setDropdownTimer(timer);
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenDropdown(openDropdown === idx ? null : idx)
-                      }
-                      className="group relative px-3 py-2 text-white hover:text-red-700 transition-all duration-300 flex items-center space-x-2"
+                  <li key={item.id}>
+                    <a
+                      href={item.href}
+                      onClick={(e) => handleLinkClick(e, item.href)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`relative flex h-10 items-center rounded-full px-3.5 text-sm font-medium transition-colors duration-200 whitespace-nowrap ${focusRing} ${
+                        isActive
+                          ? "text-white"
+                          : "text-neutral-400 hover:text-white"
+                      }`}
                     >
-                      <item.icon
-                        size={18}
-                        className="transition-transform group-hover:scale-110"
-                      />
-                      <span className="font-medium">{item.label}</span>
-                      <ChevronDown size={14} className="ml-1 opacity-80" />
-                      <div className="absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-red-500 to-red-700 group-hover:w-full transition-all duration-300" />
-                    </button>
-
-                    {openDropdown === idx && (
-                      <div
-                        className="absolute left-0 mt-2 w-44 bg-black/95 rounded-md shadow-lg border border-white/10 py-2 z-50"
-                        onMouseEnter={() => {
-                          if (dropdownTimer) clearTimeout(dropdownTimer);
-                        }}
-                        onMouseLeave={() => {
-                          const timer = setTimeout(() => {
-                            setOpenDropdown(null);
-                          }, 250);
-                          setDropdownTimer(timer);
-                        }}
-                      >
-                        {item.submenu.map((s, si) => (
-                          <button
-                            key={si}
-                            type="button"
-                            onClick={() => handleNavClick(s.href, s.external)}
-                            className="w-full text-left px-3 py-2 text-white hover:bg-white/5 transition-colors duration-150 flex items-center justify-between"
-                          >
-                            <span className="text-sm">{s.label}</span>
-                            {s.external && (
-                              <span className="text-xs text-red-300">↗</span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                      {isActive && (
+                        <motion.span
+                          layoutId="navigation17-indicator"
+                          transition={pillTransition}
+                          style={{ borderRadius: 9999 }}
+                          className="absolute inset-0 bg-neutral-800"
+                        />
+                      )}
+                      <span className="relative">{item.label}</span>
+                    </a>
+                  </li>
                 );
-              }
+              })}
 
-              return (
+              <li
+                className="relative"
+                onMouseEnter={() => {
+                  if (donateTimerRef.current) {
+                    clearTimeout(donateTimerRef.current);
+                  }
+                  setDonateOpen(true);
+                }}
+                onMouseLeave={() => {
+                  donateTimerRef.current = setTimeout(
+                    () => setDonateOpen(false),
+                    160,
+                  );
+                }}
+              >
                 <button
-                  key={idx}
                   type="button"
-                  onClick={() => handleNavClick(item.href, item.external)}
-                  className={`group relative px-3 py-2 text-white hover:text-red-700 transition-all duration-300 flex items-center space-x-2 ${
-                    item.external ? "hover:text-red-500" : ""
+                  onClick={() => setDonateOpen((v) => !v)}
+                  aria-expanded={donateOpen}
+                  aria-haspopup="true"
+                  className={`relative flex h-10 cursor-pointer items-center gap-1 rounded-full px-3.5 text-sm font-medium transition-colors duration-200 whitespace-nowrap ${focusRing} ${
+                    donateOpen
+                      ? "text-white"
+                      : "text-neutral-400 hover:text-white"
                   }`}
                 >
-                  <item.icon
-                    size={18}
-                    className={`transition-transform group-hover:scale-110 ${
-                      item.external ? "text-red-400" : ""
+                  <span>Donasi</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      donateOpen ? "rotate-180" : ""
                     }`}
+                    aria-hidden
                   />
-                  <span className="font-medium">{item.label}</span>
-                  <div className="absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-to-r from-red-500 to-red-700 group-hover:w-full transition-all duration-300" />
                 </button>
-              );
-            })}
-          </div>
 
-          {/* Right side */}
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={() => (window.location.href = "/checkout")}
-              className="relative p-2 text-white hover:text-red-700 transition-colors duration-300 group"
-            >
-              <ShoppingCart
-                size={24}
-                className="transition-transform group-hover:scale-110"
-              />
-              {totalItems > 0 && (
-                <span className="absolute -top-2 -right-2 bg-gradient-to-r from-red-500 to-red-700 text-white text-xs rounded-full h-6 w-6 flex items-center justify-center font-bold animate-pulse">
-                  {totalItems}
-                </span>
-              )}
-            </button>
-
-            <div className="md:hidden">
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="text-white hover:text-red-400 transition-colors duration-300 p-2"
-              >
-                {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile nav area */}
-        <div
-          className={`md:hidden transition-all duration-300 ease-in-out w-full ${
-            isMobileMenuOpen
-              ? "max-h-screen opacity-100"
-              : "max-h-0 opacity-0 overflow-hidden"
-          }`}
-        >
-          <div className="px-4 pt-2 pb-4 space-y-1 bg-black/95 backdrop-blur-lg border-t border-white/10 w-full">
-            {navItems.map((item, idx) => {
-              if (item.submenu) {
-                const open = mobileOpenIndex === idx;
-                return (
-                  <div key={idx} className="w-full">
-                    <button
-                      type="button"
-                      onClick={() => setMobileOpenIndex(open ? null : idx)}
-                      className="group w-full text-left px-3 py-3 text-white hover:text-red-400 hover:bg-white/5 transition-all duration-300 flex items-center justify-between rounded-lg"
+                <AnimatePresence>
+                  {donateOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: reduce ? 0 : 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: reduce ? 0 : 8 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                      className="absolute right-0 top-full pt-2 z-50"
                     >
-                      <div className="flex items-center space-x-3">
-                        <item.icon
-                          size={20}
-                          className="transition-transform group-hover:scale-110"
-                        />
-                        <span className="font-medium">{item.label}</span>
+                      <div className="w-44 rounded-2xl border border-neutral-800 bg-[#141414]/95 backdrop-blur-xl p-1.5 shadow-2xl">
+                        <a
+                          href={settings.saweria_url || "https://saweria.co"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setDonateOpen(false)}
+                          className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white"
+                        >
+                          <span>Saweria</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 text-neutral-500" />
+                        </a>
+                        <a
+                          href={settings.sociabuzz_url || "https://sociabuzz.com"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setDonateOpen(false)}
+                          className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white"
+                        >
+                          <span>Sociabuzz</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 text-neutral-500" />
+                        </a>
                       </div>
-                      <ChevronDown
-                        size={16}
-                        className={`${open ? "transform rotate-180" : ""}`}
-                      />
-                    </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </li>
+            </motion.ul>
 
-                    {open && (
-                      <div className="pl-8 mt-1 space-y-1">
-                        {item.submenu.map((s, si) => (
-                          <button
-                            key={si}
-                            type="button"
-                            onClick={() => handleNavClick(s.href, s.external)}
-                            className="w-full text-left px-3 py-2 text-white hover:text-red-400 hover:bg-white/5 transition-all duration-150 rounded-md"
-                          >
-                            <span className="text-sm">{s.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
+            <motion.span
+              layout="position"
+              transition={layoutTransition}
+              className={`min-w-0 flex-1 truncate text-center text-sm font-medium text-white lg:hidden ${
+                condensed ? "" : "invisible"
+              }`}
+              aria-hidden="true"
+            >
+              {mobileLabel}
+            </motion.span>
 
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleNavClick(item.href, item.external)}
-                  className="group w-full text-left px-3 py-3 text-white hover:text-red-400 hover:bg-white/5 transition-all duration-300 flex items-center space-x-3 rounded-lg"
+            <motion.div
+              layout="position"
+              transition={layoutTransition}
+              className="flex shrink-0 items-center gap-1.5"
+            >
+              {(!condensed || totalItems > 0) && (
+                <a
+                  href="/checkout"
+                  onClick={(e) => handleLinkClick(e, "/checkout")}
+                  aria-label="Keranjang & Checkout"
+                  className={`hidden h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-neutral-300 transition-colors duration-200 hover:text-white lg:inline-flex whitespace-nowrap ${focusRing}`}
                 >
-                  <item.icon
-                    size={20}
-                    className="transition-transform group-hover:scale-110"
+                  <ShoppingCart className="h-4 w-4" aria-hidden />
+                  <span>Cart</span>
+                  {totalItems > 0 && (
+                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#fafafa] px-1.5 text-[11px] font-bold text-[#0a0a0a]">
+                      {totalItems}
+                    </span>
+                  )}
+                </a>
+              )}
+
+              <a
+                href={
+                  user ? (isAdminUser ? "/admin" : "/account") : "/login"
+                }
+                onClick={(e) => {
+                  if (user && isAdminUser) {
+                    e.preventDefault();
+                    setOpen(false);
+                    window.location.href = "/admin";
+                    return;
+                  }
+                  handleLinkClick(e, user ? "/account" : "/login");
+                }}
+                className={`hidden h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors duration-200 lg:inline-flex whitespace-nowrap ${focusRing} ${
+                  user
+                    ? isAdminUser
+                      ? "border border-amber-400/45 bg-amber-400/15 text-amber-100 hover:border-amber-300 hover:bg-amber-400/25"
+                      : activePath === "/account" || activePath === "/profile"
+                        ? "border border-[#B19EEF]/50 bg-[#B19EEF]/20 text-white"
+                        : "border border-white/10 bg-[#1a1a1f] text-white hover:border-[#B19EEF]/40 hover:bg-neutral-800"
+                    : "bg-[#fafafa] text-[#0a0a0a] hover:bg-neutral-200"
+                }`}
+              >
+                {user && isAdminUser ? (
+                  <Shield className="h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+                ) : (
+                  <User
+                    className={`h-4 w-4 shrink-0 ${user ? "text-[#B19EEF]" : "text-[#0a0a0a]"}`}
+                    aria-hidden
                   />
-                  <span className="font-medium">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+                )}
+                <span className="max-w-[150px] truncate">
+                  {user ? (isAdminUser ? "Admin CMS" : firstName) : "Masuk"}
+                </span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setOpen((value) => !value)}
+                aria-expanded={open}
+                aria-controls="navigation17-menu"
+                aria-label={open ? "Tutup menu" : "Buka menu"}
+                className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-white transition-colors duration-200 hover:bg-neutral-800 lg:hidden ${focusRing}`}
+              >
+                {open ? (
+                  <X className="h-5 w-5" strokeWidth={1.75} />
+                ) : (
+                  <Menu className="h-5 w-5" strokeWidth={1.75} />
+                )}
+              </button>
+            </motion.div>
+          </motion.nav>
         </div>
-      </div>
-    </nav>
+      </LayoutGroup>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id="navigation17-menu"
+            initial={{ opacity: 0, y: reduce ? 0 : -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{
+              opacity: 0,
+              y: reduce ? 0 : -6,
+              transition: { duration: 0.15 },
+            }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="pointer-events-auto mx-auto mt-2 w-full max-w-[1400px] rounded-[30px] border border-neutral-800 bg-[#141414]/95 backdrop-blur-xl p-2 shadow-2xl ring-1 ring-white/10 lg:hidden"
+          >
+            <ul>
+              {NAV_ITEMS.map((item, index) => {
+                const isActive = active === index;
+                return (
+                  <li key={item.id}>
+                    <a
+                      href={item.href}
+                      onClick={(e) => handleLinkClick(e, item.href)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`flex h-12 items-center justify-between rounded-[22px] px-4 text-[15px] font-medium transition-colors duration-200 ${focusRing} ${
+                        isActive
+                          ? "bg-neutral-800 text-white"
+                          : "text-neutral-400 hover:bg-neutral-800/60 hover:text-white"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {isActive && (
+                        <span className="text-sm font-normal text-neutral-400">
+                          Halaman aktif
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="flex items-center gap-2 px-2 pt-2">
+              <a
+                href={settings.saweria_url || "https://saweria.co"}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-neutral-800/70 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white ${focusRing}`}
+              >
+                <span>Saweria</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-neutral-400" />
+              </a>
+              <a
+                href={settings.sociabuzz_url || "https://sociabuzz.com"}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-neutral-800/70 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white ${focusRing}`}
+              >
+                <span>Sociabuzz</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-neutral-400" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <a
+                href="/checkout"
+                onClick={(e) => handleLinkClick(e, "/checkout")}
+                className={`inline-flex h-11 items-center justify-center gap-2 rounded-full border border-neutral-800 text-sm font-medium text-white transition-colors hover:bg-neutral-800/60 ${focusRing}`}
+              >
+                <ShoppingCart className="h-4 w-4" aria-hidden />
+                <span>Cart{totalItems > 0 ? ` (${totalItems})` : ""}</span>
+              </a>
+              <a
+                href={user ? (isAdminUser ? "/admin" : "/account") : "/login"}
+                onClick={(e) => {
+                  if (user && isAdminUser) {
+                    e.preventDefault();
+                    setOpen(false);
+                    window.location.href = "/admin";
+                    return;
+                  }
+                  handleLinkClick(e, user ? "/account" : "/login");
+                }}
+                className={`inline-flex h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${focusRing} ${
+                  user
+                    ? isAdminUser
+                      ? "border border-amber-400/45 bg-amber-400/15 text-amber-100 hover:bg-amber-400/25"
+                      : "border border-[#B19EEF]/40 bg-[#B19EEF]/15 text-white hover:bg-[#B19EEF]/25"
+                    : "bg-[#fafafa] text-[#0a0a0a] hover:bg-neutral-200"
+                }`}
+              >
+                {user && isAdminUser ? (
+                  <Shield className="h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+                ) : (
+                  <User
+                    className={`h-4 w-4 shrink-0 ${user ? "text-[#B19EEF]" : "text-[#0a0a0a]"}`}
+                    aria-hidden
+                  />
+                )}
+                <span className="truncate">
+                  {user ? (isAdminUser ? "Admin CMS" : firstName) : "Masuk"}
+                </span>
+              </a>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 };
 

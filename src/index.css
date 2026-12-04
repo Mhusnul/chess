@@ -2,8 +2,23 @@
 @plugin "daisyui" {
   themes: light --default;
 }
-html {
-  scroll-behavior: smooth;
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.font-jakarta {
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.font-instrument-serif {
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
 }
 
 /* Hide scrollbar for horizontal scroll */
@@ -18,36 +33,54 @@ html {
 @keyframes slideIn { from { transform: translateX(40px); opacity: 0 } to { transform: translateX(0); opacity: 1 } }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes scaleIn { from { transform: scale(0.92); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+@keyframes shine {
+  0% { background-position: 100%; }
+  100% { background-position: -100%; }
+}
+@keyframes star-movement-bottom {
+  0% { transform: translate(0%, 0%); opacity: 1; }
+  100% { transform: translate(-100%, 0%); opacity: 0; }
+}
+@keyframes star-movement-top {
+  0% { transform: translate(0%, 0%); opacity: 1; }
+  100% { transform: translate(100%, 0%); opacity: 0; }
+}
+@keyframes spectrum-drift {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
 
-/* Rich Text Blog Editor (CMS Light Mode) */
+/* Rich Text Blog Editor (CMS Dark Mode - React Bits Pro) */
 .blog-editor-prose:empty::before {
   content: attr(data-placeholder);
-  color: #a3a3a3;
+  color: #71717a;
   pointer-events: none;
 }
-.blog-editor-prose h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.25; margin: 1rem 0 0.5rem; color: #171717; }
-.blog-editor-prose h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.3; margin: 0.9rem 0 0.45rem; color: #171717; }
-.blog-editor-prose h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.35; margin: 0.75rem 0 0.35rem; color: #262626; }
-.blog-editor-prose p { margin: 0.5rem 0; line-height: 1.7; }
-.blog-editor-prose ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
-.blog-editor-prose ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
-.blog-editor-prose blockquote { border-left: 3px solid #F4622A; padding-left: 1rem; color: #525252; font-style: italic; margin: 0.75rem 0; }
+.blog-editor-prose h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.25; margin: 1rem 0 0.5rem; color: #fafafa; }
+.blog-editor-prose h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.3; margin: 0.9rem 0 0.45rem; color: #fafafa; }
+.blog-editor-prose h3 { font-size: 1.125rem; font-weight: 600; line-height: 1.35; margin: 0.75rem 0 0.35rem; color: #e4e4e7; }
+.blog-editor-prose p { margin: 0.5rem 0; line-height: 1.7; color: #d4d4d8; }
+.blog-editor-prose strong, .blog-editor-prose b { color: #fafafa; font-weight: 700; }
+.blog-editor-prose u { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #B19EEF; }
+.blog-editor-prose ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; color: #d4d4d8; }
+.blog-editor-prose ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; color: #d4d4d8; }
+.blog-editor-prose blockquote { border-left: 3px solid #B19EEF; background: rgba(177, 158, 239, 0.06); padding: 0.5rem 1rem; border-radius: 0 0.5rem 0.5rem 0; color: #d4d4d8; font-style: italic; margin: 0.75rem 0; }
 .blog-editor-prose .blog-figure { margin: 1rem 0; }
-.blog-editor-prose .blog-figure img { max-width: 100%; border-radius: 0.75rem; display: block; margin: 0 auto; }
-.blog-editor-prose .blog-figure figcaption { text-align: center; font-size: 0.75rem; color: #737373; margin-top: 0.35rem; }
+.blog-editor-prose .blog-figure img { max-width: 100%; border-radius: 0.75rem; border: 1px solid rgba(255, 255, 255, 0.12); display: block; margin: 0 auto; }
+.blog-editor-prose .blog-figure figcaption { text-align: center; font-size: 0.75rem; color: #a1a1aa; margin-top: 0.35rem; }
 
-/* Rich Text Blog Reader (Public Dark Mode) */
-.blog-prose h1 { font-size: 2rem; font-weight: 800; line-height: 1.25; margin: 1.5rem 0 0.75rem; color: #facc15; }
+/* Rich Text Blog Reader (Public Dark Mode - React Bits Original Palette) */
+.blog-prose h1 { font-size: 2rem; font-weight: 800; line-height: 1.25; margin: 1.5rem 0 0.75rem; color: #ffffff; }
 .blog-prose h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin: 1.35rem 0 0.6rem; color: #ffffff; }
-.blog-prose h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.35; margin: 1.1rem 0 0.5rem; color: #f3f4f6; }
-.blog-prose p { margin: 0.85rem 0; line-height: 1.85; color: #e5e7eb; }
+.blog-prose h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.35; margin: 1.1rem 0 0.5rem; color: #e5e7eb; }
+.blog-prose p { margin: 0.85rem 0; line-height: 1.85; color: #d4d4d8; }
 .blog-prose strong, .blog-prose b { color: #ffffff; font-weight: 700; }
-.blog-prose u { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #facc15; }
-.blog-prose ul { list-style: disc; padding-left: 1.5rem; margin: 0.85rem 0; color: #e5e7eb; }
-.blog-prose ol { list-style: decimal; padding-left: 1.5rem; margin: 0.85rem 0; color: #e5e7eb; }
+.blog-prose u { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #B19EEF; }
+.blog-prose ul { list-style: disc; padding-left: 1.5rem; margin: 0.85rem 0; color: #d4d4d8; }
+.blog-prose ol { list-style: decimal; padding-left: 1.5rem; margin: 0.85rem 0; color: #d4d4d8; }
 .blog-prose li { margin: 0.35rem 0; }
-.blog-prose blockquote { border-left: 4px solid #facc15; padding: 0.5rem 1.25rem; background: rgba(255,255,255,0.05); border-radius: 0 0.75rem 0.75rem 0; color: #d1d5db; font-style: italic; margin: 1.25rem 0; }
-.blog-prose a { color: #facc15; text-decoration: underline; }
+.blog-prose blockquote { border-left: 3px solid #B19EEF; padding: 0.65rem 1.25rem; background: rgba(255,255,255,0.04); border-radius: 0 0.75rem 0.75rem 0; color: #e4e4e7; font-style: italic; margin: 1.25rem 0; }
+.blog-prose a { color: #B19EEF; text-decoration: underline; }
 .blog-prose .blog-figure { margin: 1.5rem 0; }
 .blog-prose .blog-figure img { max-width: 100%; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.12); display: block; margin: 0 auto; }
 .blog-prose .blog-figure figcaption { text-align: center; font-size: 0.85rem; color: #9ca3af; margin-top: 0.5rem; }
@@ -58,3 +91,9 @@ html {
 .blog-embed-video iframe { width: 100%; height: 100%; border: 0; }
 .blog-embed-vertical { width: 100%; max-width: 340px; height: 590px; }
 .blog-embed-vertical iframe { width: 100%; height: 100%; border: 0; }
+
+/* Keep light-card CMS sub-pages legible inside the dark React Bits Pro admin shell */
+.rb-admin-shell .bg-white,
+.rb-admin-shell .bg-neutral-50 {
+  color: #171717;
+}

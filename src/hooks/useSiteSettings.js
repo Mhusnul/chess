@@ -14,6 +14,12 @@ export const DEFAULT_SETTINGS = {
   instagram_url: "https://www.instagram.com/dzithschess",
   twitch_url: "https://www.twitch.tv/cmdziths",
   tiktok_url: "https://www.tiktok.com/@dziths",
+  registration_open: true,
+  registration_label: "Pendaftaran Kelas Dibuka",
+  youtube_handle: "@dzithschess",
+  instagram_handle: "@dzithschess",
+  twitch_handle: "cmdziths",
+  tiktok_handle: "@dziths",
 };
 
 // Ubah link YouTube biasa (watch?v=... atau youtu.be/...) menjadi format /embed/ otomatis

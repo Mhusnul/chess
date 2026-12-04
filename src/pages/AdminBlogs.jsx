@@ -1,25 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus,
-  Pencil,
-  Trash2,
+  Clock,
   Eye,
   EyeOff,
-  Search,
-  Upload,
   ImageOff,
   Loader2,
-  Clock,
+  Newspaper,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import AdminLayout from "../components/admin/AdminLayout";
+import SpotlightCard from "../components/reactbits/SpotlightCard";
+import CountUp from "../components/reactbits/CountUp";
 import {
-  Drawer,
-  Field,
-  Section,
-  Toggle,
-  TableSkeleton,
-  ConfirmModal,
-  inputCls,
+  AdminPageHeader,
+  RB_DANGER_BTN,
+  RB_INPUT,
+  RB_PANEL,
+  RB_PANEL_BODY,
+  RB_PANEL_HEAD,
+  RB_PRIMARY_BTN,
+  RB_SEARCH_INPUT,
+  RB_SECONDARY_BTN,
+  RB_SEG_ITEM,
+  RB_SEG_TRACK,
+  RbConfirmModal,
+  RbDrawer,
+  RbField,
+  RbSection,
+  RbTableSkeleton,
+  RbToggle,
 } from "../components/admin/FormKit";
 import { supabase } from "../utils/supabase";
 import RichTextEditor from "../components/admin/RichTextEditor";
@@ -74,6 +88,7 @@ const EMPTY = {
 const AdminBlogs = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("All");
@@ -84,8 +99,9 @@ const AdminBlogs = () => {
   const [deleting, setDeleting] = useState(false);
   const fileRef = useRef(null);
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     const { data, error: err } = await supabase
       .from("blogs")
       .select("*")
@@ -94,11 +110,21 @@ const AdminBlogs = () => {
     if (err) setError(err.message);
     else setRows(data || []);
     setLoading(false);
-  };
+    setRefreshing(false);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, []);
+    load(false);
+  }, [load]);
+
+  const stats = useMemo(
+    () => ({
+      total: rows.length,
+      published: rows.filter((r) => r.is_published).length,
+      draft: rows.filter((r) => !r.is_published).length,
+    }),
+    [rows],
+  );
 
   const categories = useMemo(
     () => [
@@ -201,10 +227,11 @@ const AdminBlogs = () => {
       return setError(err.message);
     }
     setForm(null);
-    load();
+    load(false);
   };
 
   const togglePublish = async (row) => {
+    setError("");
     const next = !row.is_published;
     const patch = {
       is_published: next,
@@ -228,171 +255,228 @@ const AdminBlogs = () => {
     setDeleting(false);
     setDeleteTarget(null);
     if (err) return setError(err.message);
-    load();
+    load(false);
   };
 
   return (
     <AdminLayout>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h1 className="text-3xl font-bold">Kelola Blog</h1>
-          <p className="text-sm text-neutral-500">
-            {rows.length} artikel ({rows.filter((r) => r.is_published).length} tayang)
-          </p>
-        </div>
-        <button
-          onClick={() => setForm({ ...EMPTY })}
-          className="flex items-center gap-2 bg-neutral-900 hover:bg-neutral-700 text-white font-semibold rounded-full px-5 py-2.5 text-sm"
-        >
-          <Plus className="w-4 h-4" /> Tulis Artikel
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-3 mb-4">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-neutral-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari judul, slug, atau kategori..."
-            className={`${inputCls} pl-9`}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {categories.map((c) => (
+      <AdminPageHeader
+        eyebrow="Editorial & Konten Catur"
+        icon={Newspaper}
+        title="Kelola Blog"
+        subtitle={`${stats.published} artikel tayang dari total ${stats.total} artikel (${stats.draft} draft).`}
+        actions={
+          <>
             <button
-              key={c}
-              onClick={() => setCatFilter(c)}
-              className={`text-sm rounded-full px-4 py-2 ${
-                catFilter === c
-                  ? "bg-neutral-900 text-white"
-                  : "bg-white text-neutral-600 hover:bg-neutral-200"
-              }`}
+              type="button"
+              disabled={refreshing}
+              onClick={() => load(true)}
+              className={`${RB_SECONDARY_BTN} h-9`}
             >
-              {c}
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[#B19EEF] ${
+                  refreshing ? "animate-spin" : ""
+                }`}
+              />
+              <span>{refreshing ? "Memuat…" : "Refresh"}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setForm({ ...EMPTY })}
+              className={`${RB_PRIMARY_BTN} h-9`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Tulis Artikel</span>
+            </button>
+          </>
+        }
+      />
+
+      {/* 3-Column KPI Strip */}
+      <SpotlightCard
+        spotlightColor="rgba(177, 158, 239, 0.14)"
+        className="mb-5 rounded-2xl border-white/[0.09] bg-[#111116]"
+      >
+        <div className="relative z-10 grid grid-cols-1 divide-y divide-white/[0.07] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Total Artikel</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-[#fafafa]">
+              <CountUp to={stats.total} duration={0.7} />
+            </p>
+          </div>
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Published</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-emerald-300">
+              <CountUp to={stats.published} duration={0.7} />
+            </p>
+          </div>
+          <div className="p-4 sm:p-5">
+            <span className="text-xs text-neutral-400">Draft</span>
+            <p className="mt-1.5 font-instrument-serif text-3xl tabular-nums text-amber-300">
+              <CountUp to={stats.draft} duration={0.7} />
+            </p>
+          </div>
         </div>
-      </div>
+      </SpotlightCard>
 
       {error && (
-        <div className="mb-4 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm px-3 py-2">
+        <div className="mb-4 rounded-xl border border-red-400/35 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto bg-white rounded-3xl shadow-sm p-3">
-        <table className="w-full text-sm">
-          <thead className="text-left text-neutral-500 bg-neutral-50">
-            <tr>
-              <th className="p-3 rounded-l-xl font-medium">Artikel</th>
-              <th className="p-3 font-medium">Kategori</th>
-              <th className="p-3 font-medium">Penulis</th>
-              <th className="p-3 font-medium">Waktu Baca</th>
-              <th className="p-3 font-medium">Tanggal</th>
-              <th className="p-3 font-medium">Status</th>
-              <th className="p-3 text-right rounded-r-xl font-medium">Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <TableSkeleton cols={7} rows={5} />
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-neutral-500">
-                  Belum ada artikel blog.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((r) => (
-                <tr
-                  key={r.id}
-                  className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50"
-                >
-                  <td className="p-3">
-                    <div className="flex items-center gap-3 max-w-md">
-                      {r.cover ? (
-                        <img
-                          src={r.cover}
-                          alt=""
-                          loading="lazy"
-                          className="w-14 h-10 object-cover rounded-lg bg-neutral-100 shrink-0"
-                        />
-                      ) : (
-                        <span className="w-14 h-10 rounded-lg bg-neutral-100 flex items-center justify-center shrink-0">
-                          <ImageOff className="w-4 h-4 text-neutral-400" />
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="font-semibold line-clamp-1">{r.title}</div>
-                        <div className="text-xs text-neutral-400 font-mono truncate">
-                          /{r.slug}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <span className="px-2.5 py-1 rounded-full text-xs bg-neutral-100 text-neutral-700">
-                      {r.category}
-                    </span>
-                  </td>
-                  <td className="p-3 text-neutral-500">{r.author}</td>
-                  <td className="p-3 text-neutral-500">
-                    <span className="inline-flex items-center gap-1 text-xs">
-                      <Clock className="w-3.5 h-3.5" /> {r.read_time} mnt
-                    </span>
-                  </td>
-                  <td className="p-3 text-neutral-500 text-xs">
-                    {fmtDate(r.published_at)}
-                  </td>
-                  <td className="p-3">
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs ${
-                        r.is_published
-                          ? "bg-green-100 text-green-700"
-                          : "bg-neutral-100 text-neutral-500"
-                      }`}
-                    >
-                      {r.is_published ? "Published" : "Draft"}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        title={r.is_published ? "Jadikan Draft" : "Terbitkan"}
-                        onClick={() => togglePublish(r)}
-                        className="p-2 rounded-lg hover:bg-neutral-100"
-                      >
-                        {r.is_published ? (
-                          <Eye className="w-4 h-4" />
-                        ) : (
-                          <EyeOff className="w-4 h-4" />
-                        )}
-                      </button>
-                      <button
-                        title="Edit"
-                        onClick={() => setForm({ ...r, slugTouched: true })}
-                        className="p-2 rounded-lg hover:bg-neutral-100"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        title="Hapus"
-                        onClick={() => setDeleteTarget(r)}
-                        className="p-2 rounded-lg hover:bg-red-50 text-red-500"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
+      <div className={RB_PANEL}>
+        <div className={RB_PANEL_HEAD}>
+          <div className={RB_SEG_TRACK}>
+            {categories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCatFilter(c)}
+                className={RB_SEG_ITEM(catFilter === c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari judul, slug, penulis…"
+              className={RB_SEARCH_INPUT}
+            />
+          </div>
+        </div>
+
+        <div className={RB_PANEL_BODY}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b border-white/[0.07] bg-[#111116]/60 font-mono text-[11px] uppercase tracking-wider text-neutral-400">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Artikel</th>
+                  <th className="px-4 py-3 font-medium">Kategori</th>
+                  <th className="px-4 py-3 font-medium">Penulis</th>
+                  <th className="px-4 py-3 font-medium">Waktu Baca</th>
+                  <th className="px-4 py-3 font-medium">Tanggal</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Aksi</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {loading ? (
+                  <RbTableSkeleton cols={7} rows={5} />
+                ) : filtered.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-12 text-center text-sm text-neutral-500"
+                    >
+                      Belum ada artikel blog yang sesuai.
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="transition hover:bg-white/[0.025]"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="flex max-w-md items-center gap-3">
+                          {r.cover ? (
+                            <img
+                              src={r.cover}
+                              alt=""
+                              loading="lazy"
+                              className="h-10 w-14 shrink-0 rounded-lg border border-white/[0.08] bg-[#16161d] object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#16161d]">
+                              <ImageOff className="h-4 w-4 text-neutral-500" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="line-clamp-1 font-medium text-[#fafafa]">
+                              {r.title}
+                            </div>
+                            <div className="truncate font-mono text-[11px] text-neutral-500">
+                              /{r.slug}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-neutral-300">
+                          {r.category}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-neutral-300">
+                        {r.author}
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-xs text-neutral-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-[#B19EEF]" />
+                          {r.read_time} mnt
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-xs text-neutral-400">
+                        {fmtDate(r.published_at)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            r.is_published
+                              ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                              : "border border-white/[0.1] bg-white/[0.04] text-neutral-400"
+                          }`}
+                        >
+                          {r.is_published ? "Published" : "Draft"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            title={r.is_published ? "Jadikan Draft" : "Terbitkan"}
+                            onClick={() => togglePublish(r)}
+                            className={`${RB_SECONDARY_BTN} h-7 w-7 px-0`}
+                          >
+                            {r.is_published ? (
+                              <Eye className="h-3.5 w-3.5 text-emerald-300" />
+                            ) : (
+                              <EyeOff className="h-3.5 w-3.5 text-neutral-400" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            title="Edit"
+                            onClick={() => setForm({ ...r, slugTouched: true })}
+                            className={`${RB_SECONDARY_BTN} h-7 w-7 px-0`}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-[#B19EEF]" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Hapus"
+                            onClick={() => setDeleteTarget(r)}
+                            className={`${RB_DANGER_BTN} h-7 w-7 px-0`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
-      <ConfirmModal
+      <RbConfirmModal
         open={!!deleteTarget}
         title="Hapus Artikel Blog?"
         message={
@@ -406,11 +490,13 @@ const AdminBlogs = () => {
       />
 
       {form && (
-        <Drawer
+        <RbDrawer
           wide
           title={form.id ? "Edit Artikel" : "Tulis Artikel Baru"}
           subtitle={
-            form.id ? `ID #${form.id} • /${form.slug}` : "Buat konten artikel catur"
+            form.id
+              ? `ID #${form.id} • /${form.slug}`
+              : "Buat konten artikel catur"
           }
           onClose={() => setForm(null)}
           onSubmit={save}
@@ -418,18 +504,18 @@ const AdminBlogs = () => {
           disabled={uploading}
           submitLabel={form.is_published ? "Simpan & Terbitkan" : "Simpan Draft"}
         >
-          <Section title="Gambar Sampul (Cover)">
+          <RbSection title="Gambar Sampul (Cover)">
             <div className="space-y-3">
               {form.cover && (
-                <div className="relative rounded-2xl overflow-hidden border border-neutral-200 aspect-video bg-neutral-100">
+                <div className="relative aspect-video overflow-hidden rounded-xl border border-white/[0.1] bg-[#0a0a0e]">
                   <img
                     src={form.cover}
                     alt=""
-                    className="w-full h-full object-cover"
+                    className="h-full w-full object-cover"
                   />
                 </div>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <input
                     ref={fileRef}
@@ -442,40 +528,40 @@ const AdminBlogs = () => {
                     type="button"
                     disabled={uploading}
                     onClick={() => fileRef.current?.click()}
-                    className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-neutral-300 hover:border-[#F4622A] hover:bg-[#F4622A]/5 rounded-xl py-2.5 px-4 text-sm font-medium text-neutral-700 transition disabled:opacity-60"
+                    className="flex h-full w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.18] bg-[#0a0a0e] px-4 py-2.5 text-sm font-medium text-neutral-300 transition hover:border-[#B19EEF]/60 hover:bg-[#B19EEF]/[0.05] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {uploading ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#F4622A]" />
+                      <Loader2 className="h-4 w-4 animate-spin text-[#B19EEF]" />
                     ) : (
-                      <Upload className="w-4 h-4" />
+                      <Upload className="h-4 w-4 text-[#B19EEF]" />
                     )}
                     {uploading ? "Mengunggah..." : "Upload Cover (maks 5 MB)"}
                   </button>
                 </div>
                 <input
-                  className={inputCls}
+                  className={RB_INPUT}
                   placeholder="Atau tempel URL gambar..."
                   value={form.cover}
                   onChange={(e) => set("cover", e.target.value)}
                 />
               </div>
             </div>
-          </Section>
+          </RbSection>
 
-          <Section title="Informasi Artikel">
-            <Field label="Judul Artikel" required>
+          <RbSection title="Informasi Artikel">
+            <RbField label="Judul Artikel" required>
               <input
                 required
-                className={inputCls}
+                className={RB_INPUT}
                 placeholder="mis. 5 Prinsip Dasar Pembukaan Catur"
                 value={form.title}
                 onChange={(e) => handleTitleChange(e.target.value)}
               />
-            </Field>
-            <Field label="Slug URL" required hint="/blog/slug-artikel">
+            </RbField>
+            <RbField label="Slug URL" required hint="/blog/slug-artikel">
               <input
                 required
-                className={`${inputCls} font-mono text-xs`}
+                className={`${RB_INPUT} font-mono text-xs`}
                 value={form.slug}
                 onChange={(e) => {
                   setForm((f) => ({
@@ -485,13 +571,13 @@ const AdminBlogs = () => {
                   }));
                 }}
               />
-            </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Field label="Kategori" required>
+            </RbField>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <RbField label="Kategori" required>
                 <input
                   required
                   list="blog-cats"
-                  className={inputCls}
+                  className={RB_INPUT}
                   value={form.category}
                   onChange={(e) => set("category", e.target.value)}
                 />
@@ -502,28 +588,28 @@ const AdminBlogs = () => {
                       <option key={c} value={c} />
                     ))}
                 </datalist>
-              </Field>
-              <Field label="Penulis">
+              </RbField>
+              <RbField label="Penulis">
                 <input
-                  className={inputCls}
+                  className={RB_INPUT}
                   value={form.author}
                   onChange={(e) => set("author", e.target.value)}
                 />
-              </Field>
-              <Field label="Waktu Baca (menit)">
+              </RbField>
+              <RbField label="Waktu Baca (menit)">
                 <input
                   type="number"
                   min="1"
-                  className={inputCls}
+                  className={RB_INPUT}
                   value={form.read_time}
                   onChange={(e) => set("read_time", e.target.value)}
                 />
-              </Field>
+              </RbField>
             </div>
-          </Section>
+          </RbSection>
 
-          <Section title="Isi Konten">
-            <Field
+          <RbSection title="Isi Konten">
+            <RbField
               label="Ringkasan Singkat (Excerpt)"
               required
               hint="Tampil di kartu daftar blog"
@@ -531,18 +617,18 @@ const AdminBlogs = () => {
               <textarea
                 required
                 rows={3}
-                className={`${inputCls} leading-relaxed`}
+                className={`${RB_INPUT} leading-relaxed`}
                 placeholder="1–2 kalimat ringkasan yang menarik pembaca..."
                 value={form.excerpt}
                 onChange={(e) => set("excerpt", e.target.value)}
               />
-            </Field>
+            </RbField>
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-sm font-medium text-neutral-800">
-                  Isi Artikel Lengkap <span className="text-[#F4622A]">*</span>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-neutral-300">
+                  Isi Artikel Lengkap <span className="text-[#B19EEF]">*</span>
                 </span>
-                <span className="text-xs text-neutral-400">
+                <span className="font-mono text-[11px] text-neutral-500">
                   H1/H2/H3, Bold, Italic, Underline, Gambar, Video YT & TikTok
                 </span>
               </div>
@@ -553,17 +639,17 @@ const AdminBlogs = () => {
                 onUploadStateChange={setUploading}
               />
             </div>
-          </Section>
+          </RbSection>
 
-          <Section title="Publikasi">
-            <Toggle
+          <RbSection title="Publikasi">
+            <RbToggle
               checked={form.is_published}
               onChange={(v) => set("is_published", v)}
               label="Terbitkan Artikel (Published)"
               description="Matikan untuk menyimpan sebagai Draft terlebih dahulu"
             />
-          </Section>
-        </Drawer>
+          </RbSection>
+        </RbDrawer>
       )}
     </AdminLayout>
   );

@@ -1,128 +1,287 @@
-import React, { useState, useEffect } from "react";
-import ModernNav from "../components/common/ModernNav";
-import Footer from "../components/layout/Footer";
-import Cart from "../components/common/Cart";
-import useCartStore from "../store/cartStore";
-import useToast from "../hooks/useToast.jsx";
-import useBooks from "../hooks/useBooks.js";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ShoppingCart,
-  Search,
-  ArrowLeft,
-  Plus,
+  motion,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from "framer-motion";
+import {
+  AlertCircle,
+  ArrowRight,
+  ArrowUpRight,
   BookOpen,
-  Loader,
   ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
-  Filter,
-  Target,
-  Zap,
-  Crown,
-  Sparkles,
+  ChevronUp,
+  Plus,
+  Search,
+  ShoppingCart,
+  Star,
+  X,
 } from "lucide-react";
+import ModernNav from "../components/common/ModernNav";
+import GsapSmoothWrapper from "../components/common/GsapSmoothWrapper";
+import Footer from "../components/layout/Footer";
+import Cart from "../components/common/Cart";
+import ChessPiece3D from "../components/reactbits/ChessPiece3D";
+import ChessPieceMiniIcon from "../components/reactbits/ChessPieceMiniIcon";
+import useBooks from "../hooks/useBooks.js";
+import { useSiteSettings } from "../hooks/useSiteSettings";
+import { usePublicReviews } from "../hooks/useReviews";
+import VerifiedReviewsSection from "../components/section/VerifiedReviewsSection";
+import useCartStore from "../store/cartStore";
+import useToast from "../hooks/useToast.jsx";
 
-import bookBg from "../assets/book-bg.jpg";
+const EASE = [0.22, 1, 0.36, 1];
+
+const BOOK_TYPES = [
+  {
+    id: "beginner",
+    name: "Opening",
+    title: "Buku Pemula",
+    description:
+      "Untuk pemula yang ingin menguasai prinsip pembukaan catur secara terstruktur.",
+    filterCategory: "Opening",
+    piece: "pawn",
+    square: "e4",
+  },
+  {
+    id: "intermediate",
+    name: "Middlegame",
+    title: "Buku Menengah",
+    description:
+      "Untuk pemain yang ingin mempertajam taktik, struktur pion, & kombinasi.",
+    filterCategory: "Middlegame",
+    piece: "rook",
+    square: "d5",
+  },
+  {
+    id: "pro",
+    name: "Endgame",
+    title: "Buku Profesional",
+    description:
+      "Untuk menguasai teknik endgame presisi & strategi tingkat lanjut.",
+    filterCategory: "Endgame",
+    piece: "queen",
+    square: "g7",
+  },
+  {
+    id: "exclusive",
+    name: "All Catalog",
+    title: "Semua Koleksi",
+    description:
+      "Akses seluruh koleksi buku & e-book kurasi CM Dziththauly Ramadhan.",
+    filterCategory: "All",
+    piece: "bishop",
+    square: "a1",
+  },
+];
+
+const HERO_PIECE_OPTIONS = [
+  { piece: "bishop", label: "Bishop · Katalog", category: "All" },
+  { piece: "pawn", label: "Pawn · Opening", category: "Opening" },
+  { piece: "rook", label: "Rook · Middlegame", category: "Middlegame" },
+  { piece: "queen", label: "Queen · Endgame", category: "Endgame" },
+];
+
+const PIECE_LABEL_MAP = {
+  pawn: "PAWN · OPENING",
+  rook: "ROOK · MIDDLEGAME",
+  queen: "QUEEN · ENDGAME",
+  bishop: "BISHOP · KURASI PUSTAKA",
+};
+
+const RIBBON_TEXT =
+  "OPENING REPERTOIRE  ·  ♟ e4  ·  MIDDLEGAME TACTICS  ·  ♜ d5  ·  ENDGAME MASTERY  ·  ♛ g7  ·  CHESS LIBRARY  ·  ♝ a1";
+
+const spaNavigate = (e, href) => {
+  e.preventDefault();
+  if (window.location.pathname !== href) {
+    window.history.pushState({}, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+};
+
+function resolveBookPiece(category = "", index = 0) {
+  const c = category.toLowerCase();
+  if (c.includes("open") || c.includes("pemula") || c.includes("dasar")) {
+    return "pawn";
+  }
+  if (c.includes("middle") || c.includes("taktik") || c.includes("menengah")) {
+    return "rook";
+  }
+  if (c.includes("end") || c.includes("pro") || c.includes("lanjut")) {
+    return "queen";
+  }
+  const fallback = ["bishop", "pawn", "rook", "queen"];
+  return fallback[index % fallback.length];
+}
+
+function formatPrice(price) {
+  const numericPrice = parseInt(price, 10) || 0;
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    minimumFractionDigits: 0,
+  }).format(numericPrice);
+}
+
+function CategoryBentoCard({
+  bookType,
+  count,
+  isSelected,
+  onSelect,
+  yParallax,
+  reduceMotion,
+}) {
+  const [hovered, setHovered] = useState(false);
+  const cardRef = useRef(null);
+
+  const handlePointerMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+
+  return (
+    <motion.div
+      style={reduceMotion ? undefined : { y: yParallax }}
+      className="h-full will-change-transform"
+    >
+      <button
+        ref={cardRef}
+        type="button"
+        onClick={() => onSelect(bookType)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onPointerMove={handlePointerMove}
+        aria-pressed={isSelected}
+        className={`group relative flex h-full w-full cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-6 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B19EEF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a0a] ${
+          isSelected
+            ? "border-[#B19EEF]/50 bg-[#141414]"
+            : "border-white/[0.08] bg-[#141414]/85 hover:border-[#B19EEF]/35"
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          style={{
+            background:
+              "radial-gradient(280px circle at var(--mx, 50%) var(--my, 35%), rgba(177, 158, 239, 0.14), transparent 70%)",
+          }}
+        />
+
+        <div className="relative z-10 w-full">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#B19EEF]">
+              {bookType.name}
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-neutral-500 transition-colors group-hover:text-[#B19EEF]">
+              {bookType.square} · {count} judul
+            </span>
+          </div>
+
+          <div className="my-5 flex items-center justify-center">
+            <div
+              aria-hidden="true"
+              className={`h-20 w-20 transition-transform duration-300 ${
+                hovered || isSelected
+                  ? "scale-110 drop-shadow-[0_0_18px_rgba(177,158,239,0.45)]"
+                  : "drop-shadow-[0_0_10px_rgba(177,158,239,0.2)]"
+              }`}
+            >
+              <ChessPieceMiniIcon
+                piece={bookType.piece}
+                hovered={hovered || isSelected}
+              />
+            </div>
+          </div>
+
+          <h3 className="font-instrument-serif text-[1.85rem] leading-none tracking-[-0.015em] text-[#fafafa]">
+            {bookType.title}
+          </h3>
+          <p className="mt-2.5 text-sm leading-relaxed text-[#a3a3a3]">
+            {bookType.description}
+          </p>
+        </div>
+
+        <div className="relative z-10 mt-6 flex w-full items-center justify-between border-t border-white/[0.06] pt-4 text-xs font-medium text-neutral-300 transition-colors group-hover:text-white">
+          <span>{isSelected ? "Kategori Aktif" : "Lihat Kategori"}</span>
+          <ArrowUpRight
+            className={`h-4 w-4 transition-transform duration-300 ${
+              isSelected
+                ? "text-[#B19EEF]"
+                : "text-neutral-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#B19EEF]"
+            }`}
+            aria-hidden
+          />
+        </div>
+      </button>
+    </motion.div>
+  );
+}
 
 function Book() {
-  const { books: sheetsBooks, loading, error } = useBooks();
-  const [filteredBooks, setFilteredBooks] = useState([]);
+  const { books: sheetsBooks, loading, error, refetch } = useBooks();
+  const settings = useSiteSettings();
+  const {
+    reviews: bookReviews,
+    loading: reviewsLoading,
+    statsByItemId: bookRatings,
+    summary: bookReviewSummary,
+    refetch: refetchBookReviews,
+  } = usePublicReviews("book");
+  const { addToCart, getItemQuantity } = useCartStore();
+  const { showToast, ToastComponent } = useToast();
+  const reduceMotion = useReducedMotion();
+
   const [searchTerm, setSearchTerm] = useState("");
   const [imageErrors, setImageErrors] = useState({});
   const [expandedCards, setExpandedCards] = useState(new Set());
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedBookType, setSelectedBookType] = useState(null);
-
-  // Pagination state
+  const [heroPiece, setHeroPiece] = useState("bishop");
+  const [hoveredBookId, setHoveredBookId] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const booksPerPage = 10;
 
-  const { addToCart, getItemQuantity } = useCartStore();
-  const { showToast, ToastComponent } = useToast();
+  const booksPerPage = 12;
 
-  // Define book types with their corresponding filter categories
-  const bookTypes = [
-    {
-      id: "beginner",
-      name: "Beginner Books",
-      title: "Buku Pemula",
-      description: "Untuk pemula yang baru memulai perjalanan catur mereka",
-      icon: BookOpen,
-      color: "from-blue-600 to-blue-700",
-      borderColor: "border-blue-500",
-      filterCategory: "Opening",
-    },
-    {
-      id: "intermediate",
-      name: "Intermediate Books",
-      title: "Buku Menengah",
-      description: "Untuk pemain dengan pengalaman dasar yang ingin berkembang",
-      icon: Target,
-      color: "from-purple-600 to-purple-700",
-      borderColor: "border-purple-500",
-      filterCategory: "Middlegame",
-    },
-    {
-      id: "pro",
-      name: "Pro Books",
-      title: "Buku Profesional",
-      description:
-        "Untuk pemain kompetitif yang ingin menguasai strategi tingkat lanjut",
-      icon: Zap,
-      color: "from-orange-600 to-orange-700",
-      borderColor: "border-orange-500",
-      filterCategory: "Endgame",
-    },
-    {
-      id: "exclusive",
-      name: "Exclusive Books",
-      title: "Buku Eksklusif",
-      description:
-        "Akses premium dengan koleksi buku eksklusif dan materi premium",
-      icon: Crown,
-      color: "from-yellow-600 to-yellow-700",
-      borderColor: "border-yellow-500",
-      filterCategory: "All",
-    },
-  ];
+  const heroRef = useRef(null);
+  const categorySectionRef = useRef(null);
+  const ctaRef = useRef(null);
 
-  // Handle book type selection
-  const handleSelectBookType = (bookType) => {
-    setSelectedBookType(bookType);
-    // Filter books by the selected book type's filter category
-    setSelectedCategory(bookType.filterCategory);
-    setCurrentPage(1);
-    // Scroll to books section
-    setTimeout(() => {
-      document
-        .querySelector("[data-books-section]")
-        ?.scrollIntoView({ behavior: "smooth" });
-    }, 100);
-  };
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const heroAuraY = useTransform(heroScroll, [0, 1], [0, 90]);
+  const ribbonX = useTransform(heroScroll, [0, 1], ["-6%", "5%"]);
 
-  // Existing functionality remains the same
-  const toggleExpand = (bookId) => {
-    const newExpanded = new Set(expandedCards);
-    if (newExpanded.has(bookId)) {
-      newExpanded.delete(bookId);
-    } else {
-      newExpanded.add(bookId);
-    }
-    setExpandedCards(newExpanded);
-  };
+  const { scrollYProgress: catScroll } = useScroll({
+    target: categorySectionRef,
+    offset: ["start end", "end start"],
+  });
+  const smoothCatScroll = useSpring(catScroll, {
+    stiffness: 90,
+    damping: 26,
+    mass: 0.4,
+  });
+  const catOddY = useTransform(smoothCatScroll, [0, 0.5, 1], [20, 0, -12]);
+  const catEvenY = useTransform(smoothCatScroll, [0, 0.5, 1], [40, 0, -24]);
 
-  const formatPrice = (price) => {
-    const numericPrice = parseInt(price) || 0;
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency: "IDR",
-      minimumFractionDigits: 0,
-    }).format(numericPrice);
-  };
+  const { scrollYProgress: ctaScroll } = useScroll({
+    target: ctaRef,
+    offset: ["start end", "end start"],
+  });
+  const ctaAuraY = useTransform(ctaScroll, [0, 1], [48, -48]);
+  const ctaAuraScale = useTransform(ctaScroll, [0, 0.5, 1], [0.9, 1.08, 0.94]);
 
   useEffect(() => {
-    setFilteredBooks(sheetsBooks);
     sheetsBooks.forEach((book) => {
       if (book.cover) {
         const img = new Image();
@@ -132,48 +291,97 @@ function Book() {
   }, [sheetsBooks]);
 
   useEffect(() => {
-    if (!sheetsBooks) return;
-    let filtered = sheetsBooks;
+    setCurrentPage(1);
+  }, [searchTerm, selectedCategory]);
 
-    // Apply category filter first
+  const countsByCategory = useMemo(() => {
+    const map = {};
+    for (const b of sheetsBooks) {
+      const key = (b.category || "").toString().trim();
+      if (key) {
+        map[key] = (map[key] || 0) + 1;
+      }
+    }
+    return map;
+  }, [sheetsBooks]);
+
+  const categoryTabs = useMemo(() => {
+    const base = ["Opening", "Middlegame", "Endgame"];
+    const present = new Set(Object.keys(countsByCategory));
+    const ordered = base.filter((c) => present.has(c));
+    for (const c of present) {
+      if (!ordered.includes(c)) ordered.push(c);
+    }
+    return ["All", ...ordered];
+  }, [countsByCategory]);
+
+  const filteredBooks = useMemo(() => {
+    let filtered = sheetsBooks || [];
+
     if (selectedCategory && selectedCategory !== "All") {
       filtered = filtered.filter(
-        (book) => (book.category || "").toString() === selectedCategory,
+        (book) => (book.category || "").toString() === selectedCategory
       );
     }
 
-    // Then apply search term over the currently filtered set
-    if (searchTerm) {
-      const searchLower = searchTerm.toLowerCase();
-      filtered = filtered.filter((book) => {
-        return (
+    if (searchTerm.trim()) {
+      const searchLower = searchTerm.trim().toLowerCase();
+      filtered = filtered.filter(
+        (book) =>
           (book.title && book.title.toLowerCase().includes(searchLower)) ||
           (book.deskripsi &&
             book.deskripsi.toLowerCase().includes(searchLower)) ||
           (book.bahasa && book.bahasa.toLowerCase().includes(searchLower)) ||
           (book.category && book.category.toLowerCase().includes(searchLower))
-        );
-      });
+      );
     }
 
-    setFilteredBooks(filtered);
+    return filtered;
   }, [searchTerm, sheetsBooks, selectedCategory]);
 
-  // Compute categories from sheetsBooks
-  const categories = React.useMemo(() => {
-    if (!sheetsBooks) return ["All"];
-    const unique = Array.from(
-      new Set(sheetsBooks.map((b) => (b.category || "").toString())),
-    ).filter((c) => c && c !== "");
-    return ["All", ...unique];
-  }, [sheetsBooks]);
+  const totalPages = Math.ceil(filteredBooks.length / booksPerPage);
+  const startIndex = (currentPage - 1) * booksPerPage;
+  const endIndex = startIndex + booksPerPage;
+  const currentBooks = filteredBooks.slice(startIndex, endIndex);
+
+  const handleSelectBookType = (bookType) => {
+    setSelectedBookType(bookType);
+    setSelectedCategory(bookType.filterCategory);
+    setHeroPiece(bookType.piece);
+    setCurrentPage(1);
+    setTimeout(() => {
+      document
+        .querySelector("[data-books-section]")
+        ?.scrollIntoView({ behavior: "smooth" });
+    }, 90);
+  };
+
+  const handleSelectCategoryTab = (cat) => {
+    setSelectedCategory(cat);
+    const matched = BOOK_TYPES.find((bt) => bt.filterCategory === cat);
+    setSelectedBookType(matched || null);
+    if (cat === "All") {
+      setHeroPiece("bishop");
+    } else {
+      setHeroPiece(matched?.piece || resolveBookPiece(cat, 0));
+    }
+  };
+
+  const toggleExpand = (bookId) => {
+    setExpandedCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(bookId)) next.delete(bookId);
+      else next.add(bookId);
+      return next;
+    });
+  };
 
   const handleAddToCart = (book) => {
-    const price = parseInt(book.price) || 0;
+    const price = parseInt(book.price, 10) || 0;
     const cartBook = {
       id: book.id,
       title: book.title,
-      price: price,
+      price,
       img: book.cover || "/placeholder-book.jpg",
       desc: book.deskripsi || "Deskripsi akan segera tersedia.",
       author: "Chess Academy",
@@ -183,442 +391,728 @@ function Book() {
     showToast(`"${book.title}" ditambahkan ke keranjang!`, "success");
   };
 
-  // Pagination logic
-  const totalPages = Math.ceil(filteredBooks.length / booksPerPage);
-  const startIndex = (currentPage - 1) * booksPerPage;
-  const endIndex = startIndex + booksPerPage;
-  const currentBooks = filteredBooks.slice(startIndex, endIndex);
-
-  // Pagination functions
   const goToPage = (page) => {
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document
+      .querySelector("[data-books-section]")
+      ?.scrollIntoView({ behavior: "smooth" });
   };
 
   const goToPrevious = () => {
-    if (currentPage > 1) {
-      goToPage(currentPage - 1);
-    }
+    if (currentPage > 1) goToPage(currentPage - 1);
   };
 
   const goToNext = () => {
-    if (currentPage < totalPages) {
-      goToPage(currentPage + 1);
-    }
-  };
-
-  // Reset to first page when search changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm]);
-
-  const logImageError = (bookId, url, error) => {
-    console.error(`Image load error for book ${bookId}:`, error);
-  };
-
-  const goBack = () => {
-    window.history.back();
+    if (currentPage < totalPages) goToPage(currentPage + 1);
   };
 
   return (
-    <div className="bg-black font-serif min-h-screen overflow-x-hidden">
+    <div className="font-jakarta bg-[#0a0a0a] text-[#fafafa] min-h-screen [overflow-x:clip] w-full">
       <ModernNav />
+      <ToastComponent />
 
-      {/* Hero Section */}
-      <div
-        style={{
-          backgroundImage: `url(${bookBg})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-        className="relative min-h-[50vh] flex items-center justify-center overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/60 to-black"></div>
-        <div className="relative z-10 text-center text-white px-4 max-w-4xl mx-auto">
-          <h1 className="text-4xl md:text-6xl font-bold mb-6 tracking-tight animate-fade-in">
-            Koleksi Buku Catur
-          </h1>
-          <p className="text-lg md:text-xl text-gray-300 leading-relaxed animate-fade-in-up">
-            Temukan buku-buku terbaik untuk meningkatkan kemampuan catur Anda.
-            Dari strategi dasar hingga teknik lanjutan, koleksi lengkap untuk
-            semua level.
-          </p>
-        </div>
-      </div>
+      <GsapSmoothWrapper>
+        <main id="main-content" className="flex-1">
+          {/* 1. Editorial Split 3D Library Hero */}
+          <section
+            ref={heroRef}
+            aria-label="Header Perpustakaan Buku Catur"
+            className="relative isolate overflow-hidden bg-[#0a0a0a] px-4 pt-28 pb-12 sm:px-6 lg:px-8 lg:pt-32 lg:pb-16"
+          >
+            <motion.div
+              aria-hidden="true"
+              style={reduceMotion ? undefined : { y: heroAuraY }}
+              className="pointer-events-none absolute right-[8%] top-16 h-[420px] w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(177,158,239,0.14)_0%,rgba(82,39,255,0.06)_45%,transparent_72%)] blur-2xl"
+            />
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 py-8 sm:py-12">
-        <ToastComponent />
-
-        {/* Book Type Selection Grid */}
-        <div className="mb-12">
-          {/* Book Type Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            {bookTypes.map((bookType) => {
-              const IconComponent = bookType.icon;
-              return (
-                <div
-                  key={bookType.id}
-                  onClick={() => handleSelectBookType(bookType)}
-                  className={`group cursor-pointer bg-gradient-to-br ${bookType.color} rounded-2xl border-2 ${bookType.borderColor} shadow-xl overflow-hidden transition-all duration-300 hover:transform hover:scale-105 hover:shadow-2xl`}
-                >
-                  {/* Content */}
-                  <div className="relative z-10 p-8 h-full flex flex-col justify-between">
-                    {/* Icon */}
-                    <div className="mb-6">
-                      <div className="w-16 h-16 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center group-hover:bg-white/30 transition-all duration-300 transform group-hover:scale-110">
-                        <IconComponent className="w-8 h-8 text-white" />
-                      </div>
-                    </div>
-
-                    {/* Text Content */}
-                    <div className="flex-1">
-                      <h3 className="text-2xl md:text-xl font-bold text-white mb-2">
-                        {bookType.title}
-                      </h3>
-                      <p className="text-white/90 text-sm md:text-base leading-relaxed">
-                        {bookType.description}
-                      </p>
-                    </div>
-
-                    {/* Bottom Section */}
-                    <div className="mt-8 pt-6 border-t border-white/20">
-                      <button className="w-full bg-white/20 backdrop-blur-sm hover:bg-white/30 text-white px-4 py-3 rounded-xl font-semibold transition-all duration-300 transform group-hover:translate-y-[-2px] flex items-center justify-center gap-2">
-                        <BookOpen className="w-4 h-4" />
-                        Lihat Buku
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Separator */}
-          <div className="my-8 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gradient-to-r from-white/0 via-white/20 to-white/0"></div>
-            <span className="text-white/60 text-sm">
-              Atau lihat detail buku
-            </span>
-            <div className="flex-1 h-px bg-gradient-to-r from-white/0 via-white/20 to-white/0"></div>
-          </div>
-        </div>
-
-        {/* Search Section */}
-        <div className="bg-gradient-to-br from-black/80 to-black/40 backdrop-blur-xl rounded-2xl p-8 mb-12 border border-white/10 shadow-xl">
-          <div className="flex justify-center">
-            <div className="relative w-full max-w-2xl">
-              <Search
-                className="absolute left-4 top-1/2 transform -translate-y-1/2 text-white/60 group-hover:text-white transition-colors"
-                size={20}
-              />
-              <input
-                type="text"
-                placeholder="Cari berdasarkan judul, deskripsi, bahasa, atau kategori..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-12 pr-4 py-4 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/60 focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/20 transition-all duration-300"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Loading State */}
-        {loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="bg-zinc-900/80 rounded-2xl border border-white/10 p-6 flex flex-col sm:flex-row gap-6 animate-pulse"
+            <div className="relative z-10 mx-auto grid max-w-[1400px] grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-12">
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.75, ease: EASE }}
               >
-                <div className="w-full sm:w-44 h-60 bg-white/10 rounded-xl shrink-0" />
-                <div className="flex-1 space-y-3">
-                  <div className="flex gap-2">
-                    <div className="w-20 h-6 bg-white/10 rounded-full" />
-                    <div className="w-20 h-6 bg-white/10 rounded-full" />
-                  </div>
-                  <div className="w-3/4 h-6 bg-white/15 rounded-lg" />
-                  <div className="w-full h-16 bg-white/5 rounded-lg" />
-                  <div className="w-28 h-7 bg-yellow-400/20 rounded-lg" />
-                  <div className="w-full h-11 bg-white/15 rounded-xl" />
+                <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-neutral-300 backdrop-blur-md">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#B19EEF] shadow-[0_0_8px_#B19EEF]"
+                    aria-hidden
+                  />
+                  <span>Perpustakaan Digital &middot; Kurasi CM Dziths</span>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
 
-        {/* Error State */}
-        {error && (
-          <div className="flex justify-center items-center py-16">
-            <div className="bg-gradient-to-br from-black/80 to-black/40 backdrop-blur-xl rounded-2xl p-8 border border-red-500/20 text-center max-w-md">
-              <BookOpen className="w-12 h-12 mx-auto mb-4 text-red-600" />
-              <h3 className="text-xl font-bold text-white mb-2">
-                Gagal memuat data
-              </h3>
-              <p className="text-gray-400 mb-4">
-                Terjadi kesalahan saat memuat data buku
-              </p>
-              <p className="text-gray-600 text-sm">{error}</p>
-            </div>
-          </div>
-        )}
+                <h1 className="font-instrument-serif font-normal text-[clamp(3rem,6.5vw,5.25rem)] leading-[0.96] tracking-[-0.025em] text-[#fafafa] text-balance">
+                  Koleksi buku catur.
+                  <br />
+                  <span className="italic text-[#B19EEF]">
+                    Dari opening hingga endgame.
+                  </span>
+                </h1>
 
-        {/* Books Grid */}
-        {!loading && !error && (
-          <div data-books-section>
-            {/* Results Info */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-              <div>
-                <p className="text-gray-400 text-sm">
-                  Menampilkan {currentBooks.length} dari {filteredBooks.length}{" "}
-                  buku
-                  {searchTerm && ` untuk "${searchTerm}"`}
+                <p className="mt-6 max-w-xl text-pretty text-[15px] leading-relaxed text-[#a3a3a3] sm:text-lg">
+                  Temukan buku dan e-book terbaik susunan CM Dziththauly
+                  Ramadhan untuk memperdalam repertoar pembukaan, ketajaman
+                  taktik middlegame, dan teknik endgame.
                 </p>
-                {totalPages > 1 && (
-                  <p className="text-gray-500 text-xs mt-1">
-                    Halaman {currentPage} dari {totalPages}
-                  </p>
-                )}
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 mb-8">
-              {currentBooks.map((book, index) => {
-                const quantity = getItemQuantity(book.id);
-                const cardBg = index % 2 === 0 ? "bg-white/30" : "bg-black/30";
-
-                return (
-                  <div
-                    key={book.id}
-                    className={`${cardBg} backdrop-blur-md rounded-xl border border-white/20 overflow-hidden hover:bg-white/15 transition-all duration-300 hover:scale-105 group w-full max-w-xs mx-auto`}
+                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <a
+                    href="#katalog-buku"
+                    className="group inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#fafafa] px-6 text-[15px] font-medium text-[#0a0a0a] transition-colors duration-200 hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
-                    {/* Book Cover */}
-                    <div className="relative h-80 bg-gray-800 overflow-hidden">
-                      {book.cover && !imageErrors[book.id] ? (
-                        <>
-                          <div className="absolute inset-0 bg-black animate-pulse" />
-                          <img
-                            src={book.cover}
-                            alt={book.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 relative z-10"
-                            onLoad={(e) => {
-                              e.target.previousSibling.style.opacity = 0;
-                            }}
-                            onError={(e) => {
-                              logImageError(book.id, book.cover, e);
-                              setImageErrors((prev) => ({
-                                ...prev,
-                                [book.id]: true,
-                              }));
-                            }}
-                            loading="lazy"
-                          />
-                        </>
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 bg-gradient-to-br from-gray-800/50 to-gray-900/50 transition-colors duration-300">
-                          <BookOpen
-                            size={48}
-                            className="group-hover:scale-110 transition-transform duration-300"
-                          />
-                          <span className="text-sm mt-2">
-                            Cover Coming Soon
-                          </span>
-                          {process.env.NODE_ENV === "development" &&
-                            book.cover && (
-                              <span className="text-xs mt-1 text-red-400 max-w-[90%] truncate">
-                                Failed to load: {book.cover}
-                              </span>
-                            )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Book Info */}
-                    <div className="p-4 space-y-3">
-                      {/* Category Badge */}
-                      <div className="flex flex-wrap gap-1">
-                        <span className="inline-flex items-center bg-yellow-500/90 text-black backdrop-blur-sm shadow-lg px-2 py-1 rounded-full text-xs font-medium">
-                          📚 {book.category}
-                        </span>
-                        <span className="inline-flex items-center bg-yellow-500/90 text-black backdrop-blur-sm shadow-lg px-2 py-1 rounded-full text-xs font-medium">
-                          🌐 {book.bahasa}
-                        </span>
-                      </div>
-
-                      {/* Title */}
-                      <h3 className="text-lg font-bold text-white group-hover:text-yellow-400 transition-colors line-clamp-2">
-                        {book.title}
-                      </h3>
-
-                      {/* Description */}
-                      <div>
-                        <div
-                          className={`text-white/70 text-sm transition-all duration-300 ${
-                            expandedCards.has(book.id) ? "" : "line-clamp-3"
-                          }`}
-                        >
-                          {book.deskripsi}
-                        </div>
-                        {book.deskripsi && book.deskripsi.length > 150 && (
-                          <button
-                            onClick={() => toggleExpand(book.id)}
-                            className="flex items-center gap-1 mt-2 text-yellow-400 hover:text-yellow-300 transition-colors text-sm font-medium group"
-                          >
-                            {expandedCards.has(book.id) ? (
-                              <>
-                                <ChevronUp className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
-                                Tutup
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="w-4 h-4 group-hover:translate-y-0.5 transition-transform" />
-                                Selengkapnya
-                              </>
-                            )}
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Price and Add to Cart */}
-                      <div className="flex items-center justify-between pt-3 border-t border-white/10">
-                        <div>
-                          {book.price && parseInt(book.price) > 0 ? (
-                            <div className="text-lg font-bold text-yellow-400 group-hover:text-yellow-300 transition-colors">
-                              {formatPrice(parseInt(book.price))}
-                            </div>
-                          ) : (
-                            <div className="text-sm font-bold text-gray-400">
-                              Coming Soon
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex gap-1">
-                          {book.price && parseInt(book.price) > 0 ? (
-                            <>
-                              <button
-                                onClick={() => handleAddToCart(book)}
-                                className="bg-white text-black px-3 py-2 rounded-lg hover:bg-gray-200 transition-colors font-semibold flex items-center gap-1 text-sm"
-                              >
-                                <ShoppingCart size={14} />
-                                {quantity > 0 ? `(${quantity})` : "Beli"}
-                              </button>
-                              <button
-                                onClick={() => handleAddToCart(book)}
-                                className="bg-gray-800 text-white p-2 rounded-lg hover:bg-gray-700 transition-colors"
-                              >
-                                <Plus size={14} />
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              disabled
-                              className="bg-gray-600 text-gray-300 px-3 py-2 rounded-lg cursor-not-allowed font-semibold flex items-center gap-1 text-sm opacity-50"
-                            >
-                              <ShoppingCart size={14} />
-                              Coming Soon
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-8 p-4 bg-black/50 backdrop-blur-md rounded-xl border border-white/20">
-                <div className="text-sm text-gray-400">
-                  Halaman {currentPage} dari {totalPages} | Total{" "}
-                  {filteredBooks.length} buku
+                    <span>Jelajahi Katalog</span>
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </a>
+                  <a
+                    href="#kategori-buku"
+                    className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-white/[0.07] px-6 text-[15px] font-medium text-[#fafafa] transition-colors duration-200 hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    Pilih Kategori
+                  </a>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={goToPrevious}
-                    disabled={currentPage === 1}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-                      currentPage === 1
-                        ? "bg-gray-600 text-gray-400 cursor-not-allowed"
-                        : "bg-white/10 text-white hover:bg-white/20 hover:scale-105"
-                    }`}
+                <div className="mt-9 inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] py-2 pr-4 pl-3 text-[13px] text-[#a3a3a3] tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#B19EEF]" />
+                  <span>
+                    {loading
+                      ? "Memuat koleksi buku..."
+                      : `${sheetsBooks.length} judul buku & e-book tersedia`}
+                  </span>
+                </div>
+              </motion.div>
+
+              {/* Right Interactive 3D Chess Piece Stage */}
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.85, ease: EASE, delay: 0.08 }}
+                className="flex flex-col items-center"
+              >
+                <div className="h-[280px] w-[280px] sm:h-[340px] sm:w-[340px] lg:h-[400px] lg:w-[400px]">
+                  <ChessPiece3D
+                    piece={heroPiece}
+                    speed={0.38}
+                    cursorInteraction={true}
+                    dragToSpin={true}
+                    className="h-full w-full"
+                  />
+                </div>
+
+                <span className="mt-1 font-mono text-[11px] uppercase tracking-[0.22em] text-neutral-400">
+                  {PIECE_LABEL_MAP[heroPiece] || "BISHOP · KURASI PUSTAKA"}
+                </span>
+
+                <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                  {HERO_PIECE_OPTIONS.map((opt) => {
+                    const active = heroPiece === opt.piece;
+                    return (
+                      <button
+                        key={opt.piece}
+                        type="button"
+                        onClick={() => {
+                          setHeroPiece(opt.piece);
+                          handleSelectCategoryTab(opt.category);
+                        }}
+                        className={`cursor-pointer rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                          active
+                            ? "border-[#B19EEF]/50 bg-[#B19EEF]/15 text-[#fafafa]"
+                            : "border-white/10 bg-white/[0.03] text-neutral-400 hover:border-white/25 hover:text-white"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </div>
+
+            {/* Parallax Library Notation Ribbon */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none mt-14 overflow-hidden border-y border-white/[0.05] py-3"
+            >
+              <motion.div
+                style={reduceMotion ? undefined : { x: ribbonX }}
+                className="flex whitespace-nowrap font-mono text-xs tracking-[0.2em] text-neutral-500/80"
+              >
+                <span className="pr-12">{RIBBON_TEXT}</span>
+                <span className="pr-12">{RIBBON_TEXT}</span>
+                <span className="pr-12">{RIBBON_TEXT}</span>
+              </motion.div>
+            </div>
+          </section>
+
+          {/* 2. 4 Kategori Buku Interaktif dengan Scroll Parallax & Bidak 3D Mengapung */}
+          <section
+            id="kategori-buku"
+            ref={categorySectionRef}
+            aria-labelledby="category-heading"
+            className="scroll-mt-20 bg-[#0a0a0a] px-4 pt-12 pb-16 sm:px-6 lg:px-8 lg:pb-24"
+          >
+            <div className="mx-auto max-w-[1400px]">
+              <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#a3a3a3]">
+                    Kategori Kurasi
+                  </p>
+                  <h2
+                    id="category-heading"
+                    className="mt-2 font-instrument-serif font-normal text-[clamp(2rem,4vw,3.25rem)] leading-none tracking-[-0.02em] text-[#fafafa]"
                   >
-                    <ChevronLeft className="w-4 h-4" />
-                    Previous
-                  </button>
+                    Pilih fokus belajarnya
+                  </h2>
+                </div>
+                <p className="max-w-xs text-sm leading-relaxed text-[#a3a3a3]">
+                  Klik kartu kategori untuk menyaring katalog buku &amp; e-book
+                  secara langsung.
+                </p>
+              </div>
 
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                      let pageNum;
-                      if (totalPages <= 5) {
-                        pageNum = i + 1;
-                      } else if (currentPage <= 3) {
-                        pageNum = i + 1;
-                      } else if (currentPage >= totalPages - 2) {
-                        pageNum = totalPages - 4 + i;
-                      } else {
-                        pageNum = currentPage - 2 + i;
-                      }
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {BOOK_TYPES.map((bookType, idx) => {
+                  const count =
+                    bookType.filterCategory === "All"
+                      ? sheetsBooks.length
+                      : countsByCategory[bookType.filterCategory] || 0;
+                  const isSelected =
+                    selectedBookType?.id === bookType.id ||
+                    (bookType.filterCategory === "All" &&
+                      selectedCategory === "All" &&
+                      !selectedBookType);
 
+                  return (
+                    <CategoryBentoCard
+                      key={bookType.id}
+                      bookType={bookType}
+                      count={count}
+                      isSelected={isSelected}
+                      onSelect={handleSelectBookType}
+                      yParallax={idx % 2 === 0 ? catOddY : catEvenY}
+                      reduceMotion={Boolean(reduceMotion)}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Katalog Buku Editorial */}
+          <section
+            id="katalog-buku"
+            data-books-section
+            aria-labelledby="catalog-heading"
+            className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0a0a] px-4 py-16 sm:px-6 sm:py-24 lg:px-8"
+          >
+            <div className="mx-auto max-w-[1400px]">
+              {/* Header + Search + Category Tabs Toolbar */}
+              <div className="flex flex-col gap-6 border-b border-white/[0.08] pb-8">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                  <div>
+                    <h2
+                      id="catalog-heading"
+                      className="font-instrument-serif font-normal text-[clamp(2rem,3.5vw,3rem)] leading-none tracking-[-0.02em] text-[#fafafa]"
+                    >
+                      Katalog Pustaka
+                    </h2>
+                    <p className="mt-2 font-mono text-xs text-[#a3a3a3]">
+                      Menampilkan {currentBooks.length} dari{" "}
+                      {filteredBooks.length} judul
+                      {selectedCategory !== "All"
+                        ? ` · Kategori ${selectedCategory}`
+                        : ""}
+                      {searchTerm.trim() ? ` · "${searchTerm.trim()}"` : ""}
+                    </p>
+                  </div>
+
+                  {/* Minimal Search Input */}
+                  <div className="relative w-full lg:max-w-sm">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#a3a3a3]"
+                      aria-hidden
+                    />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Cari judul, materi, bahasa..."
+                      aria-label="Cari buku catur"
+                      className="h-11 w-full rounded-full border border-neutral-800 bg-[#141414] pr-10 pl-11 text-sm text-[#fafafa] placeholder:text-[#a3a3a3] transition-colors focus:border-[#B19EEF]/60 focus:outline-none"
+                    />
+                    {searchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm("")}
+                        aria-label="Bersihkan pencarian"
+                        className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer p-1 text-[#a3a3a3] hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Animated Filter Pills */}
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div
+                    role="radiogroup"
+                    aria-label="Filter kategori buku"
+                    className="inline-flex flex-wrap items-center rounded-full bg-neutral-900 p-1"
+                  >
+                    {categoryTabs.map((cat) => {
+                      const active = selectedCategory === cat;
                       return (
                         <button
-                          key={pageNum}
-                          onClick={() => goToPage(pageNum)}
-                          className={`w-8 h-8 rounded-lg text-sm font-medium transition-all duration-300 ${
-                            currentPage === pageNum
-                              ? "bg-red-600 text-white"
-                              : "bg-white/10 text-white hover:bg-white/20"
-                          }`}
+                          key={cat}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => handleSelectCategoryTab(cat)}
+                          className="relative inline-flex h-9 cursor-pointer items-center justify-center rounded-full px-4 text-xs sm:text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         >
-                          {pageNum}
+                          {active && (
+                            <motion.span
+                              layoutId="book-cat-pill"
+                              transition={{
+                                duration: reduceMotion ? 0 : 0.35,
+                                ease: EASE,
+                              }}
+                              className="absolute inset-0 rounded-full border border-neutral-700 bg-neutral-800"
+                            />
+                          )}
+                          <span
+                            className={`relative whitespace-nowrap transition-colors ${
+                              active
+                                ? "text-[#fafafa]"
+                                : "text-neutral-400 hover:text-neutral-200"
+                            }`}
+                          >
+                            {cat === "All" ? "Semua" : cat}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
 
-                  <button
-                    onClick={goToNext}
-                    disabled={currentPage === totalPages}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-                      currentPage === totalPages
-                        ? "bg-gray-600 text-gray-400 cursor-not-allowed"
-                        : "bg-white/10 text-white hover:bg-white/20 hover:scale-105"
-                    }`}
-                  >
-                    Next
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                  {totalPages > 1 && (
+                    <span className="font-mono text-xs text-neutral-500">
+                      Halaman {currentPage} dari {totalPages}
+                    </span>
+                  )}
                 </div>
               </div>
-            )}
-          </div>
-        )}
 
-        {/* No Results */}
-        {!loading && !error && filteredBooks.length === 0 && (
-          <div className="text-center py-16">
-            <div className="bg-gradient-to-br from-black/80 to-black/40 backdrop-blur-xl rounded-2xl p-8 max-w-md mx-auto border border-white/10 shadow-xl">
-              <BookOpen className="w-16 h-16 mx-auto mb-4 text-red-600" />
-              <h3 className="text-2xl font-bold mb-4 text-white">
-                Tidak ada buku ditemukan
-              </h3>
-              <p className="text-white/80 mb-6">
-                Coba ubah kata kunci pencarian Anda
-              </p>
-              <button
-                onClick={() => setSearchTerm("")}
-                className="bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 px-6 py-3 rounded-xl transition-all duration-300 text-white font-semibold transform hover:scale-105"
-              >
-                Reset Pencarian
-              </button>
+              {/* Loading Skeletons */}
+              {loading && (
+                <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="overflow-hidden rounded-2xl border border-white/[0.06] bg-[#141414] animate-pulse"
+                    >
+                      <div className="h-72 bg-white/[0.05]" />
+                      <div className="space-y-3 p-5">
+                        <div className="h-5 w-3/4 rounded bg-white/10" />
+                        <div className="h-12 w-full rounded bg-white/[0.05]" />
+                        <div className="h-10 w-full rounded-full bg-white/10" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Error State */}
+              {error && (
+                <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#141414] p-12 text-center">
+                  <AlertCircle className="mx-auto mb-3 h-10 w-10 text-red-400" />
+                  <h3 className="font-instrument-serif text-2xl text-[#fafafa]">
+                    Gagal Memuat Data Buku
+                  </h3>
+                  <p className="mt-1.5 text-sm text-[#a3a3a3]">{error}</p>
+                  <button
+                    type="button"
+                    onClick={refetch}
+                    className="mt-6 inline-flex h-10 cursor-pointer items-center rounded-full bg-[#fafafa] px-5 text-sm font-medium text-[#0a0a0a] transition-opacity hover:opacity-90"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              )}
+
+              {/* Editorial Books Grid */}
+              {!loading && !error && currentBooks.length > 0 && (
+                <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {currentBooks.map((book, idx) => {
+                    const numericPrice = parseInt(book.price, 10) || 0;
+                    const quantity = getItemQuantity(book.id);
+                    const isExpanded = expandedCards.has(book.id);
+                    const isHovered = hoveredBookId === book.id;
+                    const miniPiece = resolveBookPiece(book.category, idx);
+
+                    return (
+                      <motion.article
+                        key={book.id}
+                        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true, amount: 0.12 }}
+                        transition={{
+                          duration: 0.55,
+                          ease: EASE,
+                          delay: Math.min((idx % 4) * 0.05, 0.2),
+                        }}
+                        onMouseEnter={() => setHoveredBookId(book.id)}
+                        onMouseLeave={() =>
+                          setHoveredBookId((prev) =>
+                            prev === book.id ? null : prev
+                          )
+                        }
+                        onPointerMove={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          e.currentTarget.style.setProperty(
+                            "--mx",
+                            `${e.clientX - rect.left}px`
+                          );
+                          e.currentTarget.style.setProperty(
+                            "--my",
+                            `${e.clientY - rect.top}px`
+                          );
+                        }}
+                        className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]/90 transition-colors duration-300 hover:border-[#B19EEF]/40"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                          style={{
+                            background:
+                              "radial-gradient(280px circle at var(--mx, 50%) var(--my, 35%), rgba(177, 158, 239, 0.12), transparent 70%)",
+                          }}
+                        />
+
+                        {/* Top: Cover & Details */}
+                        <div className="relative z-10 flex flex-1 flex-col">
+                          {/* Cover Frame */}
+                          <div className="relative h-72 overflow-hidden border-b border-white/[0.06] bg-[#110d1e]">
+                            {book.cover && !imageErrors[book.id] ? (
+                              <>
+                                <div className="absolute inset-0 bg-white/[0.04] animate-pulse" />
+                                <img
+                                  src={book.cover}
+                                  alt={book.title}
+                                  loading="lazy"
+                                  className="relative z-10 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                  onLoad={(e) => {
+                                    if (e.target.previousSibling) {
+                                      e.target.previousSibling.style.opacity =
+                                        "0";
+                                    }
+                                  }}
+                                  onError={() => {
+                                    setImageErrors((prev) => ({
+                                      ...prev,
+                                      [book.id]: true,
+                                    }));
+                                  }}
+                                />
+                              </>
+                            ) : (
+                              <div className="flex h-full w-full flex-col items-center justify-center text-neutral-500">
+                                <BookOpen size={38} aria-hidden />
+                                <span className="mt-2 font-mono text-xs uppercase tracking-wider">
+                                  Cover Coming Soon
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Subtle bottom gradient for badge legibility */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-20 bg-gradient-to-t from-[#0a0a0a]/85 to-transparent"
+                            />
+
+                            {/* Floating 3D mini piece in top-right */}
+                            <div
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute top-3 right-3 z-20 h-9 w-9 transition-transform duration-300 ${
+                                isHovered
+                                  ? "scale-110 drop-shadow-[0_0_12px_rgba(177,158,239,0.5)]"
+                                  : "drop-shadow-[0_0_8px_rgba(10,10,10,0.85)]"
+                              }`}
+                            >
+                              <ChessPieceMiniIcon
+                                piece={miniPiece}
+                                hovered={isHovered}
+                              />
+                            </div>
+
+                            {/* Category & Language badges */}
+                            <div className="absolute bottom-3 left-3 z-20 flex flex-wrap gap-1.5">
+                              {book.category && (
+                                <span className="rounded-full border border-white/15 bg-[#0a0a0a]/80 px-2.5 py-0.5 text-[11px] font-medium text-neutral-200 backdrop-blur-md">
+                                  {book.category}
+                                </span>
+                              )}
+                              {book.bahasa && (
+                                <span className="rounded-full border border-white/10 bg-[#0a0a0a]/75 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#B19EEF] backdrop-blur-md">
+                                  {book.bahasa}
+                                </span>
+                              )}
+                              {bookRatings[String(book.id)] && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-[#0a0a0a]/85 px-2.5 py-0.5 text-[11px] font-medium text-amber-200 backdrop-blur-md">
+                                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                  {bookRatings[String(book.id)].avg} (
+                                  {bookRatings[String(book.id)].count})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Book Copy */}
+                          <div className="flex flex-1 flex-col p-5">
+                            <h3 className="font-instrument-serif font-normal text-[1.45rem] leading-[1.15] tracking-[-0.01em] text-[#fafafa] line-clamp-2">
+                              {book.title}
+                            </h3>
+
+                            <div className="mt-2.5 flex-1">
+                              <p
+                                className={`text-xs leading-relaxed text-[#a3a3a3] ${
+                                  isExpanded ? "" : "line-clamp-3"
+                                }`}
+                              >
+                                {book.deskripsi}
+                              </p>
+                              {book.deskripsi && book.deskripsi.length > 150 && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleExpand(book.id)}
+                                  className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[#B19EEF] transition-colors hover:text-white"
+                                >
+                                  {isExpanded ? (
+                                    <>
+                                      <ChevronUp className="h-3.5 w-3.5" />
+                                      <span>Tutup</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                      <span>Selengkapnya</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Bottom Price & Actions */}
+                        <div className="relative z-10 flex items-center justify-between gap-2 border-t border-white/[0.06] px-5 pt-3.5 pb-5">
+                          <div>
+                            {numericPrice > 0 ? (
+                              <span className="text-base font-semibold tracking-tight text-[#fafafa] tabular-nums">
+                                {formatPrice(numericPrice)}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs text-neutral-500">
+                                Coming Soon
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {numericPrice > 0 ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddToCart(book)}
+                                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#fafafa] px-3.5 text-xs font-medium text-[#0a0a0a] transition-colors hover:bg-neutral-200 active:scale-[0.98]"
+                                >
+                                  <ShoppingCart size={13} aria-hidden />
+                                  <span>
+                                    {quantity > 0
+                                      ? `Di Keranjang (${quantity})`
+                                      : "Beli"}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddToCart(book)}
+                                  aria-label={`Tambah ${book.title} ke keranjang`}
+                                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-[#fafafa] transition-colors hover:border-[#B19EEF]/50 hover:bg-white/[0.1]"
+                                >
+                                  <Plus size={14} aria-hidden />
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex h-9 cursor-not-allowed items-center rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-xs font-medium text-neutral-500"
+                              >
+                                Coming Soon
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Empty Results State */}
+              {!loading && !error && currentBooks.length === 0 && (
+                <div className="mt-10 rounded-2xl border border-white/[0.08] bg-[#141414] p-12 text-center">
+                  <BookOpen
+                    className="mx-auto mb-3 h-10 w-10 text-neutral-500"
+                    aria-hidden
+                  />
+                  <h3 className="font-instrument-serif text-2xl text-[#fafafa]">
+                    Tidak ada buku ditemukan
+                  </h3>
+                  <p className="mt-1.5 text-sm text-[#a3a3a3]">
+                    Coba ubah kata kunci pencarian atau pilih kategori lain.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm("");
+                      handleSelectCategoryTab("All");
+                    }}
+                    className="mt-6 inline-flex h-10 cursor-pointer items-center rounded-full bg-[#fafafa] px-5 text-sm font-medium text-[#0a0a0a] transition-opacity hover:opacity-90"
+                  >
+                    Reset Pencarian
+                  </button>
+                </div>
+              )}
+
+              {/* Pagination */}
+              {!loading && !error && totalPages > 1 && (
+                <div className="mt-12 flex flex-col items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#141414] p-4 sm:flex-row">
+                  <div className="font-mono text-xs text-[#a3a3a3]">
+                    Halaman {currentPage} dari {totalPages} &middot; Total{" "}
+                    {filteredBooks.length} judul
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={goToPrevious}
+                      disabled={currentPage === 1}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-white/15 px-3.5 text-xs font-medium text-[#fafafa] transition-colors hover:border-[#B19EEF]/40 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
+                      <span>Prev</span>
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      {Array.from(
+                        { length: Math.min(totalPages, 5) },
+                        (_, i) => {
+                          let pageNum;
+                          if (totalPages <= 5) pageNum = i + 1;
+                          else if (currentPage <= 3) pageNum = i + 1;
+                          else if (currentPage >= totalPages - 2)
+                            pageNum = totalPages - 4 + i;
+                          else pageNum = currentPage - 2 + i;
+
+                          return (
+                            <button
+                              key={pageNum}
+                              type="button"
+                              onClick={() => goToPage(pageNum)}
+                              className={`h-9 w-9 cursor-pointer rounded-full text-xs font-semibold transition-colors ${
+                                currentPage === pageNum
+                                  ? "bg-[#fafafa] text-[#0a0a0a]"
+                                  : "bg-white/[0.05] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={goToNext}
+                      disabled={currentPage === totalPages}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-white/15 px-3.5 text-xs font-medium text-[#fafafa] transition-colors hover:border-[#B19EEF]/40 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
-      </div>
+          </section>
 
-      <Footer />
+          {/* Verified Buyer Book Reviews */}
+          <VerifiedReviewsSection
+            itemType="book"
+            reviews={bookReviews}
+            summary={bookReviewSummary}
+            loading={reviewsLoading}
+            onReviewSaved={refetchBookReviews}
+          />
+
+          {/* 4. Cross-Promo Kelas & Konsultasi Rekomendasi Buku */}
+          <section
+            ref={ctaRef}
+            className="relative overflow-hidden border-t border-white/[0.06] bg-[#0a0a0a] px-4 py-20 sm:px-6 lg:px-8"
+          >
+            <motion.div
+              aria-hidden="true"
+              style={
+                reduceMotion ? undefined : { y: ctaAuraY, scale: ctaAuraScale }
+              }
+              className="pointer-events-none absolute left-1/2 top-1/2 h-[360px] w-[720px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(177,158,239,0.12)_0%,rgba(82,39,255,0.06)_42%,transparent_72%)] blur-2xl"
+            />
+            <div className="relative z-10 mx-auto flex max-w-[1400px] flex-col justify-between gap-8 lg:flex-row lg:items-end">
+              <div>
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#0a0a0a]/80 px-3.5 py-1 text-xs font-medium text-neutral-300 backdrop-blur-md">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#B19EEF] shadow-[0_0_8px_#B19EEF]"
+                    aria-hidden
+                  />
+                  <span>Belajar Lebih Terarah &middot; Dziths Chess</span>
+                </div>
+                <h2 className="font-instrument-serif font-normal text-[clamp(2rem,4vw,3.5rem)] leading-[1.02] tracking-[-0.02em] text-[#fafafa]">
+                  Ingin dibimbing langsung memahami materinya?
+                </h2>
+                <p className="mt-3 max-w-lg text-[15px] leading-7 text-[#a3a3a3]">
+                  Gabungkan bacaan terbaikmu dengan sesi pelatihan interaktif
+                  atau tanyakan rekomendasi buku sesuai level bermainmu.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <a
+                  href="/class"
+                  onClick={(e) => spaNavigate(e, "/class")}
+                  className="group inline-flex h-12 items-center gap-2 rounded-full bg-[#fafafa] pr-4 pl-6 text-[15px] font-medium text-[#0a0a0a] transition-opacity hover:opacity-90"
+                >
+                  <span>Lihat Program Kelas</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden
+                  />
+                </a>
+                <a
+                  href={`https://wa.me/${settings.whatsapp_number}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-12 items-center rounded-full border border-[#262626] px-6 text-[15px] font-medium text-[#fafafa] transition-colors hover:border-[#B19EEF]/40"
+                >
+                  Tanya Rekomendasi Buku
+                </a>
+              </div>
+            </div>
+          </section>
+        </main>
+        <Footer />
+      </GsapSmoothWrapper>
+
       <Cart />
     </div>
   );
