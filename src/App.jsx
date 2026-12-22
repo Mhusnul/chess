@@ -15,6 +15,7 @@ import AdminBooks from "./pages/AdminBooks";
 import AdminOrders from "./pages/AdminOrders";
 import AdminReviews from "./pages/AdminReviews";
 import AdminSchedule from "./pages/AdminSchedule";
+import AdminJournals from "./pages/AdminJournals";
 import AdminUsers from "./pages/AdminUsers";
 import AdminCommunities from "./pages/AdminCommunities";
 import AdminSettings from "./pages/AdminSettings";
@@ -54,6 +55,7 @@ function App() {
   if (currentPath === "/admin/orders") return <AdminOrders />;
   if (currentPath === "/admin/reviews") return <AdminReviews />;
   if (currentPath === "/admin/schedule") return <AdminSchedule />;
+  if (currentPath === "/admin/journals") return <AdminJournals />;
   if (currentPath === "/admin/users") return <AdminUsers />;
   if (currentPath === "/admin/communities") return <AdminCommunities />;
   if (currentPath === "/admin/settings") return <AdminSettings />;

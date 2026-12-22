@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Clock,
   Download,
   ExternalLink,
@@ -40,6 +41,7 @@ import ChessPiece3D from "../components/reactbits/ChessPiece3D";
 import ChessPieceMiniIcon from "../components/reactbits/ChessPieceMiniIcon";
 import AnimatedContent from "../components/reactbits/AnimatedContent";
 import ReviewModal from "../components/common/ReviewModal";
+import TrainingJournalPanel from "../components/account/TrainingJournalPanel";
 import useAuth from "../hooks/useAuth";
 import useToast from "../hooks/useToast.jsx";
 import { supabase } from "../utils/supabase";
@@ -189,7 +191,7 @@ const resolveEbookInfo = (item, bookMetaById) => {
 
 const DAY_HEADERS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
-const TAB_KEYS = ["packages", "schedule", "orders", "profile"];
+const TAB_KEYS = ["packages", "schedule", "journal", "orders", "profile"];
 
 export default function Account() {
   const {
@@ -214,6 +216,8 @@ export default function Account() {
 
   const [orders, setOrders] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [journals, setJournals] = useState([]);
+  const [highlightJournalId, setHighlightJournalId] = useState(null);
   const [myReviewsByOrderItemId, setMyReviewsByOrderItemId] = useState({});
   const [reviewTarget, setReviewTarget] = useState(null);
   const [bookMetaById, setBookMetaById] = useState({});
@@ -285,26 +289,37 @@ export default function Account() {
   const loadAccountData = useCallback(async () => {
     if (!user) return;
     setLoadingData(true);
-    const [{ data: orderRows }, { data: bookingRows }, { data: reviewRows }] =
-      await Promise.all([
-        supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("class_bookings")
-          .select("*, coach_slots(*)")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("product_reviews")
-          .select("*")
-          .eq("user_id", user.id),
-      ]);
+    const [
+      { data: orderRows },
+      { data: bookingRows },
+      { data: reviewRows },
+      { data: journalRows },
+    ] = await Promise.all([
+      supabase
+        .from("orders")
+        .select("*, order_items(*)")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("class_bookings")
+        .select("*, coach_slots(*)")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("product_reviews")
+        .select("*")
+        .eq("user_id", user.id),
+      supabase
+        .from("training_journals")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("session_date", { ascending: false })
+        .order("id", { ascending: false }),
+    ]);
     const fetchedOrders = orderRows || [];
     setOrders(fetchedOrders);
     setBookings(bookingRows || []);
+    setJournals(journalRows || []);
     const revMap = {};
     for (const r of reviewRows || []) {
       revMap[r.order_item_id] = r;
@@ -676,6 +691,14 @@ export default function Account() {
     tabs[next]?.click();
   };
 
+  const journalByBookingId = useMemo(() => {
+    const map = {};
+    for (const j of journals) {
+      if (j.booking_id != null) map[j.booking_id] = j;
+    }
+    return map;
+  }, [journals]);
+
   if (authLoading || (!user && authLoading === false)) {
     return (
       <div className="font-jakarta flex min-h-screen flex-col bg-[#0a0a0a] text-[#fafafa]">
@@ -696,6 +719,16 @@ export default function Account() {
   );
   const upcomingCount = bookings.filter((b) => b.status === "scheduled").length;
 
+  const openLinkedJournal = (journalId) => {
+    setHighlightJournalId(journalId);
+    setTab("journal");
+    setTimeout(() => {
+      document
+        .getElementById(`journal-entry-${journalId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+  };
+
   const navTabs = [
     {
       key: "packages",
@@ -708,6 +741,12 @@ export default function Account() {
       label: "Jadwal & Booking",
       icon: CalendarIcon,
       badge: upcomingCount,
+    },
+    {
+      key: "journal",
+      label: "Jurnal Latihan",
+      icon: ClipboardList,
+      badge: journals.length,
     },
     {
       key: "orders",
@@ -1413,236 +1452,6 @@ export default function Account() {
             {/* TAB 2: JADWAL & BOOKING — React Bits Pro scheduling-1 Architecture */}
             {tab === "schedule" && (
               <div className="space-y-8">
-                {/* My Booked Sessions */}
-                <section className={RB_PANEL}>
-                  <div className={RB_PANEL_HEAD}>
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="text-sm font-medium text-[#fafafa]">
-                        Jadwal Sesi Saya
-                      </h2>
-                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-[#B19EEF]/30 bg-[#B19EEF]/15 px-1.5 font-mono text-[11px] tabular-nums text-[#d8ccff]">
-                        {bookings.length}
-                      </span>
-                    </div>
-
-                    {scheduledBookingsWithSlots.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadIcsFile(
-                            scheduledBookingsWithSlots.map((b) => ({
-                              uid: `booking-${b.id}`,
-                              title: `[Dziths Chess] ${b.course_title}`,
-                              date: b.coach_slots.slot_date,
-                              startTime: b.coach_slots.start_time,
-                              endTime: b.coach_slots.end_time,
-                              location:
-                                b.meeting_link ||
-                                b.coach_slots.location_or_link ||
-                                "Online",
-                              description: b.student_notes || "",
-                            })),
-                            "jadwal-kelas-dziths.ics",
-                          )
-                        }
-                        className={`${RB_SECONDARY_BTN} h-8`}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download Semua (.ics)</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className={RB_PANEL_BODY}>
-                    {bookings.length === 0 ? (
-                      <div className="px-6 py-10 text-center">
-                        <CalendarIcon className="mx-auto mb-2.5 h-8 w-8 text-neutral-500" />
-                        <p className="text-sm font-medium text-[#fafafa]">
-                          Kamu belum memiliki jadwal sesi
-                        </p>
-                        <p className="mt-1 text-xs text-neutral-400">
-                          Pilih tanggal tersedia di kalender ketersediaan
-                          pelatih di bawah untuk memesan jadwal latihan.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 divide-y divide-white/[0.06] xl:grid-cols-2 xl:gap-px xl:divide-y-0 xl:bg-white/[0.06]">
-                        {bookings.map((b) => {
-                          const slot = b.coach_slots;
-                          const st =
-                            BOOKING_STATUS[b.status] || BOOKING_STATUS.scheduled;
-                          const badgeParts = slot
-                            ? getDateBadgeParts(slot.slot_date)
-                            : null;
-                          const gcalUrl = slot
-                            ? buildGoogleCalendarUrl({
-                                title: `[Dziths Chess] ${b.course_title}`,
-                                date: slot.slot_date,
-                                startTime: slot.start_time,
-                                endTime: slot.end_time,
-                                location:
-                                  b.meeting_link ||
-                                  slot.location_or_link ||
-                                  "Online",
-                                description: [
-                                  `Kelas: ${b.course_title}`,
-                                  b.student_notes
-                                    ? `Catatan: ${b.student_notes}`
-                                    : "",
-                                  b.coach_notes
-                                    ? `Catatan Coach: ${b.coach_notes}`
-                                    : "",
-                                ]
-                                  .filter(Boolean)
-                                  .join("\n"),
-                              })
-                            : null;
-
-                          return (
-                            <div
-                              key={b.id}
-                              className="flex flex-col justify-between bg-[#0a0a0e] p-4 transition-colors hover:bg-[#101017] sm:p-5"
-                            >
-                              <div className="flex items-start gap-3.5">
-                                {badgeParts && (
-                                  <div className="w-14 shrink-0 rounded-xl border border-white/[0.08] bg-[#14141c] py-2 text-center">
-                                    <p className="font-mono text-[10px] font-medium text-[#B19EEF]">
-                                      {badgeParts.weekday}
-                                    </p>
-                                    <p className="font-instrument-serif text-2xl leading-tight tabular-nums text-[#fafafa]">
-                                      {badgeParts.day}
-                                    </p>
-                                    <p className="font-mono text-[10px] text-neutral-400">
-                                      {badgeParts.month}
-                                    </p>
-                                  </div>
-                                )}
-
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <h3 className="text-sm font-semibold capitalize text-[#fafafa]">
-                                      {b.course_title}
-                                    </h3>
-                                    <span
-                                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${st.cls}`}
-                                    >
-                                      {st.label}
-                                    </span>
-                                  </div>
-
-                                  {slot && (
-                                    <div className="mt-2 space-y-1 text-xs text-neutral-300">
-                                      <p className="flex items-center gap-1.5 text-neutral-300">
-                                        <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
-                                        <span>
-                                          {formatDateId(slot.slot_date)}
-                                        </span>
-                                      </p>
-                                      <p className="flex items-center gap-1.5">
-                                        <Clock className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
-                                        <span className="font-mono tabular-nums">
-                                          {formatTimeShort(slot.start_time)} –{" "}
-                                          {formatTimeShort(slot.end_time)} WIB
-                                        </span>
-                                        <span className="text-neutral-500">
-                                          ·
-                                        </span>
-                                        <span>
-                                          {slot.mode === "offline"
-                                            ? "Tatap Muka"
-                                            : "Online"}
-                                        </span>
-                                      </p>
-                                      {(b.meeting_link ||
-                                        slot.location_or_link) && (
-                                        <p className="flex items-center gap-1.5 text-neutral-400">
-                                          {slot.mode === "offline" ? (
-                                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
-                                          ) : (
-                                            <Video className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
-                                          )}
-                                          <span className="truncate">
-                                            {b.meeting_link ||
-                                              slot.location_or_link}
-                                          </span>
-                                        </p>
-                                      )}
-                                    </div>
-                                  )}
-
-                                  {b.coach_notes && (
-                                    <p className="mt-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-xs text-neutral-300">
-                                      <strong className="text-[#B19EEF]">
-                                        Catatan Coach:
-                                      </strong>{" "}
-                                      {b.coach_notes}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
-                                {gcalUrl && b.status !== "cancelled" && (
-                                  <a
-                                    href={gcalUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={`${RB_ACCENT_BTN} h-8`}
-                                  >
-                                    <span>+ Google Calendar</span>
-                                    <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                )}
-                                {slot && b.status !== "cancelled" && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      downloadIcsFile(
-                                        {
-                                          uid: `booking-${b.id}`,
-                                          title: `[Dziths Chess] ${b.course_title}`,
-                                          date: slot.slot_date,
-                                          startTime: slot.start_time,
-                                          endTime: slot.end_time,
-                                          location:
-                                            b.meeting_link ||
-                                            slot.location_or_link ||
-                                            "Online",
-                                          description: b.student_notes || "",
-                                        },
-                                        `sesi-${slot.slot_date}.ics`,
-                                      )
-                                    }
-                                    className={`${RB_SECONDARY_BTN} h-8`}
-                                  >
-                                    <Download className="h-3 w-3" />
-                                    <span>.ics</span>
-                                  </button>
-                                )}
-                                {b.status === "scheduled" && (
-                                  <button
-                                    type="button"
-                                    disabled={cancellingId === b.id}
-                                    onClick={() => handleCancelBooking(b.id)}
-                                    className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 transition hover:bg-red-500/20 disabled:opacity-50"
-                                  >
-                                    {cancellingId === b.id ? (
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                    ) : (
-                                      <XCircle className="h-3 w-3" />
-                                    )}
-                                    <span>Batalkan</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </section>
-
                 {/* Coach Availability Calendar — React Bits Pro scheduling-1 Split Layout */}
                 <section ref={calendarSectionRef} className={RB_PANEL}>
                   <div className={RB_PANEL_HEAD}>
@@ -1981,7 +1790,261 @@ export default function Account() {
                     </div>
                   </div>
                 </section>
+
+                {/* My Booked Sessions */}
+                <section className={RB_PANEL}>
+                  <div className={RB_PANEL_HEAD}>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-sm font-medium text-[#fafafa]">
+                        Jadwal Sesi Saya
+                      </h2>
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-[#B19EEF]/30 bg-[#B19EEF]/15 px-1.5 font-mono text-[11px] tabular-nums text-[#d8ccff]">
+                        {bookings.length}
+                      </span>
+                    </div>
+
+                    {scheduledBookingsWithSlots.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadIcsFile(
+                            scheduledBookingsWithSlots.map((b) => ({
+                              uid: `booking-${b.id}`,
+                              title: `[Dziths Chess] ${b.course_title}`,
+                              date: b.coach_slots.slot_date,
+                              startTime: b.coach_slots.start_time,
+                              endTime: b.coach_slots.end_time,
+                              location:
+                                b.meeting_link ||
+                                b.coach_slots.location_or_link ||
+                                "Online",
+                              description: b.student_notes || "",
+                            })),
+                            "jadwal-kelas-dziths.ics",
+                          )
+                        }
+                        className={`${RB_SECONDARY_BTN} h-8`}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download Semua (.ics)</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className={RB_PANEL_BODY}>
+                    {bookings.length === 0 ? (
+                      <div className="px-6 py-10 text-center">
+                        <CalendarIcon className="mx-auto mb-2.5 h-8 w-8 text-neutral-500" />
+                        <p className="text-sm font-medium text-[#fafafa]">
+                          Kamu belum memiliki jadwal sesi
+                        </p>
+                        <p className="mt-1 text-xs text-neutral-400">
+                          Pilih tanggal tersedia di kalender ketersediaan
+                          pelatih di bawah untuk memesan jadwal latihan.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 divide-y divide-white/[0.06] xl:grid-cols-2 xl:gap-px xl:divide-y-0 xl:bg-white/[0.06]">
+                        {bookings.map((b) => {
+                          const slot = b.coach_slots;
+                          const st =
+                            BOOKING_STATUS[b.status] || BOOKING_STATUS.scheduled;
+                          const badgeParts = slot
+                            ? getDateBadgeParts(slot.slot_date)
+                            : null;
+                          const gcalUrl = slot
+                            ? buildGoogleCalendarUrl({
+                                title: `[Dziths Chess] ${b.course_title}`,
+                                date: slot.slot_date,
+                                startTime: slot.start_time,
+                                endTime: slot.end_time,
+                                location:
+                                  b.meeting_link ||
+                                  slot.location_or_link ||
+                                  "Online",
+                                description: [
+                                  `Kelas: ${b.course_title}`,
+                                  b.student_notes
+                                    ? `Catatan: ${b.student_notes}`
+                                    : "",
+                                  b.coach_notes
+                                    ? `Catatan Coach: ${b.coach_notes}`
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join("\n"),
+                              })
+                            : null;
+
+                          return (
+                            <div
+                              key={b.id}
+                              className="flex flex-col justify-between bg-[#0a0a0e] p-4 transition-colors hover:bg-[#101017] sm:p-5"
+                            >
+                              <div className="flex items-start gap-3.5">
+                                {badgeParts && (
+                                  <div className="w-14 shrink-0 rounded-xl border border-white/[0.08] bg-[#14141c] py-2 text-center">
+                                    <p className="font-mono text-[10px] font-medium text-[#B19EEF]">
+                                      {badgeParts.weekday}
+                                    </p>
+                                    <p className="font-instrument-serif text-2xl leading-tight tabular-nums text-[#fafafa]">
+                                      {badgeParts.day}
+                                    </p>
+                                    <p className="font-mono text-[10px] text-neutral-400">
+                                      {badgeParts.month}
+                                    </p>
+                                  </div>
+                                )}
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <h3 className="text-sm font-semibold capitalize text-[#fafafa]">
+                                      {b.course_title}
+                                    </h3>
+                                    <span
+                                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${st.cls}`}
+                                    >
+                                      {st.label}
+                                    </span>
+                                  </div>
+
+                                  {slot && (
+                                    <div className="mt-2 space-y-1 text-xs text-neutral-300">
+                                      <p className="flex items-center gap-1.5 text-neutral-300">
+                                        <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
+                                        <span>
+                                          {formatDateId(slot.slot_date)}
+                                        </span>
+                                      </p>
+                                      <p className="flex items-center gap-1.5">
+                                        <Clock className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
+                                        <span className="font-mono tabular-nums">
+                                          {formatTimeShort(slot.start_time)} –{" "}
+                                          {formatTimeShort(slot.end_time)} WIB
+                                        </span>
+                                        <span className="text-neutral-500">
+                                          ·
+                                        </span>
+                                        <span>
+                                          {slot.mode === "offline"
+                                            ? "Tatap Muka"
+                                            : "Online"}
+                                        </span>
+                                      </p>
+                                      {(b.meeting_link ||
+                                        slot.location_or_link) && (
+                                        <p className="flex items-center gap-1.5 text-neutral-400">
+                                          {slot.mode === "offline" ? (
+                                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
+                                          ) : (
+                                            <Video className="h-3.5 w-3.5 shrink-0 text-[#B19EEF]" />
+                                          )}
+                                          <span className="truncate">
+                                            {b.meeting_link ||
+                                              slot.location_or_link}
+                                          </span>
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {b.coach_notes && (
+                                    <p className="mt-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2 text-xs text-neutral-300">
+                                      <strong className="text-[#B19EEF]">
+                                        Catatan Coach:
+                                      </strong>{" "}
+                                      {b.coach_notes}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+                                {gcalUrl && b.status !== "cancelled" && (
+                                  <a
+                                    href={gcalUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={`${RB_ACCENT_BTN} h-8`}
+                                  >
+                                    <span>+ Google Calendar</span>
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                                {slot && b.status !== "cancelled" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      downloadIcsFile(
+                                        {
+                                          uid: `booking-${b.id}`,
+                                          title: `[Dziths Chess] ${b.course_title}`,
+                                          date: slot.slot_date,
+                                          startTime: slot.start_time,
+                                          endTime: slot.end_time,
+                                          location:
+                                            b.meeting_link ||
+                                            slot.location_or_link ||
+                                            "Online",
+                                          description: b.student_notes || "",
+                                        },
+                                        `sesi-${slot.slot_date}.ics`,
+                                      )
+                                    }
+                                    className={`${RB_SECONDARY_BTN} h-8`}
+                                  >
+                                    <Download className="h-3 w-3" />
+                                    <span>.ics</span>
+                                  </button>
+                                )}
+                                {journalByBookingId[b.id] && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openLinkedJournal(
+                                        journalByBookingId[b.id].id,
+                                      )
+                                    }
+                                    className={`${RB_ACCENT_BTN} h-8 border-emerald-400/30 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/25`}
+                                  >
+                                    <ClipboardList className="h-3.5 w-3.5" />
+                                    <span>Lihat Jurnal Latihan</span>
+                                  </button>
+                                )}
+                                {b.status === "scheduled" && (
+                                  <button
+                                    type="button"
+                                    disabled={cancellingId === b.id}
+                                    onClick={() => handleCancelBooking(b.id)}
+                                    className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-red-400/25 bg-red-500/10 px-3 text-xs font-medium text-red-200 transition hover:bg-red-500/20 disabled:opacity-50"
+                                  >
+                                    {cancellingId === b.id ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <XCircle className="h-3 w-3" />
+                                    )}
+                                    <span>Batalkan</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </section>
               </div>
+            )}
+
+            {/* TAB: JURNAL LATIHAN */}
+            {tab === "journal" && (
+              <TrainingJournalPanel
+                entries={journals}
+                loading={loadingData}
+                studentName={displayName}
+                highlightId={highlightJournalId}
+              />
             )}
 
             {/* TAB 3: RIWAYAT PEMBELIAN — React Bits Pro billing-1 Order Ledger */}

@@ -5,6 +5,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
   Clock,
   Copy,
   Download,
@@ -41,6 +43,16 @@ import {
   RbToggle,
 } from "../components/admin/FormKit";
 import { supabase } from "../utils/supabase";
+import JournalContentFields from "../components/admin/JournalContentFields";
+import {
+  EMPTY_GAME_ANALYSIS,
+  EMPTY_PILLAR,
+  EMPTY_REPERTOIRE_ITEM,
+  hasJournalMaterials,
+  normalizeGameAnalysis,
+  normalizePillar,
+  normalizeRepertoire,
+} from "../utils/trainingJournal";
 import {
   buildGoogleCalendarUrl,
   downloadIcsFile,
@@ -94,6 +106,7 @@ export default function AdminSchedule() {
 
   const [slots, setSlots] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [journalsByBookingId, setJournalsByBookingId] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -167,10 +180,29 @@ export default function AdminSchedule() {
         .in("slot_id", slotIds)
         .neq("status", "cancelled")
         .order("id", { ascending: true });
-      if (bookErr) setError(bookErr.message);
-      else setBookings(bookingRows || []);
+      if (bookErr) {
+        setError(bookErr.message);
+      } else {
+        const bList = bookingRows || [];
+        setBookings(bList);
+        const bookingIds = bList.map((b) => b.id);
+        if (bookingIds.length > 0) {
+          const { data: jRows } = await supabase
+            .from("training_journals")
+            .select("*")
+            .in("booking_id", bookingIds);
+          const jMap = {};
+          for (const jr of jRows || []) {
+            if (jr.booking_id != null) jMap[jr.booking_id] = jr;
+          }
+          setJournalsByBookingId(jMap);
+        } else {
+          setJournalsByBookingId({});
+        }
+      }
     } else {
       setBookings([]);
+      setJournalsByBookingId({});
     }
     setLoading(false);
   }, [calMonth]);
@@ -396,21 +428,123 @@ export default function AdminSchedule() {
     loadMonth();
   };
 
+  const openBookingDrawer = (booked, slot, overrideStatus = null) => {
+    const existing = journalsByBookingId[booked.id] || null;
+    setBookingDrawer({
+      id: booked.id,
+      user_id: booked.user_id,
+      student_name: booked.student_name,
+      course_title: booked.course_title,
+      status: overrideStatus || booked.status,
+      meeting_link: booked.meeting_link || slot.location_or_link || "",
+      coach_notes: booked.coach_notes || existing?.coach_notes || "",
+      slot,
+      journal: {
+        id: existing?.id || null,
+        package_label: existing?.package_label || booked.course_title || "",
+        package_status:
+          existing?.package_status === "completed" ? "completed" : "active",
+        session_number: existing?.session_number || "",
+        repertoire: existing
+          ? normalizeRepertoire(existing.repertoire, true)
+          : [{ ...EMPTY_REPERTOIRE_ITEM }],
+        fundamental: existing
+          ? normalizePillar(existing.fundamental)
+          : { ...EMPTY_PILLAR },
+        strategy: existing
+          ? normalizePillar(existing.strategy)
+          : { ...EMPTY_PILLAR },
+        tactics: existing
+          ? normalizePillar(existing.tactics)
+          : { ...EMPTY_PILLAR },
+        endgame: existing
+          ? normalizePillar(existing.endgame)
+          : { ...EMPTY_PILLAR },
+        game_analysis: existing
+          ? normalizeGameAnalysis(existing.game_analysis)
+          : { ...EMPTY_GAME_ANALYSIS },
+      },
+    });
+  };
+
   const saveBookingDetail = async (e) => {
     e.preventDefault();
     if (!bookingDrawer) return;
     setSavingBooking(true);
+    setError("");
+
+    const trimmedNotes = (bookingDrawer.coach_notes || "").trim();
     const { error: err } = await supabase
       .from("class_bookings")
       .update({
         status: bookingDrawer.status,
         meeting_link: (bookingDrawer.meeting_link || "").trim(),
-        coach_notes: (bookingDrawer.coach_notes || "").trim(),
+        coach_notes: trimmedNotes,
         updated_at: new Date().toISOString(),
       })
       .eq("id", bookingDrawer.id);
+
+    if (err) {
+      setSavingBooking(false);
+      return setError(err.message);
+    }
+
+    // Sinkronkan detail materi ke training_journals saat Selesai (atau jika sudah ada jurnal tertaut)
+    const shouldSyncJournal =
+      bookingDrawer.status === "completed" || Boolean(bookingDrawer.journal?.id);
+
+    if (shouldSyncJournal) {
+      const j = bookingDrawer.journal || {};
+      const jPayload = {
+        booking_id: bookingDrawer.id,
+        user_id: bookingDrawer.user_id,
+        student_name: (bookingDrawer.student_name || "").trim() || "Siswa",
+        package_label:
+          (j.package_label || bookingDrawer.course_title || "").trim() ||
+          "Kelas Catur",
+        package_status:
+          j.package_status === "completed" ? "completed" : "active",
+        session_date: bookingDrawer.slot?.slot_date || todayStr,
+        session_time: bookingDrawer.slot?.start_time
+          ? formatTimeShort(bookingDrawer.slot.start_time)
+          : "",
+        via: bookingDrawer.slot?.mode === "offline" ? "Offline" : "Online",
+        repertoire: normalizeRepertoire(j.repertoire, false),
+        fundamental: normalizePillar(j.fundamental),
+        strategy: normalizePillar(j.strategy),
+        tactics: normalizePillar(j.tactics),
+        endgame: normalizePillar(j.endgame),
+        game_analysis: normalizeGameAnalysis(j.game_analysis),
+        coach_notes: trimmedNotes,
+        updated_at: new Date().toISOString(),
+      };
+      if (String(j.session_number || "").trim()) {
+        jPayload.session_number = String(j.session_number).trim();
+      }
+
+      const { data: existingRow } = await supabase
+        .from("training_journals")
+        .select("id")
+        .eq("booking_id", bookingDrawer.id)
+        .maybeSingle();
+
+      const { error: jErr } = existingRow?.id
+        ? await supabase
+            .from("training_journals")
+            .update(jPayload)
+            .eq("id", existingRow.id)
+        : await supabase.from("training_journals").insert({
+            ...jPayload,
+            session_number: jPayload.session_number || "1",
+          });
+
+      if (jErr) {
+        setSavingBooking(false);
+        return setError("Status tersimpan, tapi jurnal gagal disinkronkan: " + jErr.message);
+      }
+    }
+
     setSavingBooking(false);
-    if (err) return setError(err.message);
     setBookingDrawer(null);
     loadMonth();
   };
@@ -874,27 +1008,66 @@ export default function AdminSchedule() {
                                   <ExternalLink className="h-3 w-3" />
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setBookingDrawer({
-                                    id: booked.id,
-                                    student_name: booked.student_name,
-                                    course_title: booked.course_title,
-                                    status: booked.status,
-                                    meeting_link:
-                                      booked.meeting_link ||
-                                      slot.location_or_link ||
-                                      "",
-                                    coach_notes: booked.coach_notes || "",
-                                    slot,
-                                  })
+                              {(() => {
+                                const linkedJournal =
+                                  journalsByBookingId[booked.id];
+                                const filled =
+                                  hasJournalMaterials(linkedJournal);
+                                if (filled) {
+                                  return (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200">
+                                      <ClipboardCheck className="h-3 w-3" />
+                                      Jurnal Tercatat
+                                    </span>
+                                  );
                                 }
-                                className={`${RB_PRIMARY_BTN} ml-auto h-7 px-3 text-[11px]`}
-                              >
-                                <Pencil className="h-3 w-3" />
-                                <span>Kelola Sesi</span>
-                              </button>
+                                if (booked.status === "completed") {
+                                  return (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-200">
+                                      <ClipboardList className="h-3 w-3" />
+                                      Perlu Isi Materi
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
+                              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                                {booked.status === "scheduled" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openBookingDrawer(
+                                        booked,
+                                        slot,
+                                        "completed",
+                                      )
+                                    }
+                                    className={`${RB_SECONDARY_BTN} h-7 border-emerald-400/30 bg-emerald-500/10 px-2.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20`}
+                                  >
+                                    <ClipboardCheck className="h-3 w-3" />
+                                    <span>Selesai &amp; Catat</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openBookingDrawer(booked, slot)
+                                    }
+                                    className={`${RB_SECONDARY_BTN} h-7 px-2.5 text-[11px]`}
+                                  >
+                                    <ClipboardList className="h-3 w-3 text-[#B19EEF]" />
+                                    <span>Isi / Edit Jurnal</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openBookingDrawer(booked, slot)}
+                                  className={`${RB_PRIMARY_BTN} h-7 px-3 text-[11px]`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  <span>Kelola Sesi</span>
+                                </button>
+                              </div>
                             </div>
                           </div>
                         ) : (
@@ -1137,12 +1310,17 @@ export default function AdminSchedule() {
       {/* Manage Booked Session Drawer */}
       {bookingDrawer && (
         <RbDrawer
-          title="Kelola Sesi Murid"
+          wide
+          title="Kelola Sesi & Jurnal Latihan"
           subtitle={`${bookingDrawer.student_name || "Murid"} · ${bookingDrawer.course_title}`}
           onClose={() => setBookingDrawer(null)}
           onSubmit={saveBookingDetail}
           saving={savingBooking}
-          submitLabel="Simpan Perubahan"
+          submitLabel={
+            bookingDrawer.status === "completed"
+              ? "Simpan Sesi & Jurnal"
+              : "Simpan Perubahan"
+          }
         >
           <RbSection title="Status Sesi">
             <div className="grid grid-cols-3 gap-2">
@@ -1163,6 +1341,12 @@ export default function AdminSchedule() {
                 </button>
               ))}
             </div>
+            {bookingDrawer.status === "completed" && (
+              <p className="rounded-xl border border-emerald-400/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs text-emerald-200">
+                Status <strong>Selesai</strong> otomatis membuat &amp; menyambungkan
+                catatan ke <strong>Jurnal Latihan</strong> di CMS dan akun murid.
+              </p>
+            )}
           </RbSection>
 
           <RbSection title="Link Meeting & Catatan Pelatih">
@@ -1180,13 +1364,13 @@ export default function AdminSchedule() {
               />
             </RbField>
             <RbField
-              label="Catatan / Evaluasi Coach untuk Murid"
-              hint="Terlihat di akun murid"
+              label="Catatan / PR Coach untuk Murid"
+              hint="Tampil di Jadwal & Jurnal Latihan murid"
             >
               <textarea
-                rows={4}
+                rows={3}
                 className={RB_INPUT}
-                placeholder="PR taktik, target pembukaan, atau link PGN analisis..."
+                placeholder="PR taktik, evaluasi singkat, atau target pertemuan berikutnya..."
                 value={bookingDrawer.coach_notes}
                 onChange={(e) =>
                   setBookingDrawer((b) => ({
@@ -1197,6 +1381,72 @@ export default function AdminSchedule() {
               />
             </RbField>
           </RbSection>
+
+          {(bookingDrawer.status === "completed" ||
+            bookingDrawer.journal?.id) && (
+            <>
+              <RbSection title="Identitas Jurnal Pertemuan">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <RbField label="No. Sesi" hint="Kosong = otomatis">
+                    <input
+                      className={`${RB_INPUT} font-mono`}
+                      placeholder="otomatis"
+                      value={bookingDrawer.journal?.session_number || ""}
+                      onChange={(e) =>
+                        setBookingDrawer((b) => ({
+                          ...b,
+                          journal: {
+                            ...b.journal,
+                            session_number: e.target.value,
+                          },
+                        }))
+                      }
+                    />
+                  </RbField>
+                  <RbField label="Label Paket">
+                    <input
+                      className={RB_INPUT}
+                      value={bookingDrawer.journal?.package_label || ""}
+                      onChange={(e) =>
+                        setBookingDrawer((b) => ({
+                          ...b,
+                          journal: {
+                            ...b.journal,
+                            package_label: e.target.value,
+                          },
+                        }))
+                      }
+                    />
+                  </RbField>
+                  <RbField label="Status Paket">
+                    <select
+                      className={RB_INPUT}
+                      value={bookingDrawer.journal?.package_status || "active"}
+                      onChange={(e) =>
+                        setBookingDrawer((b) => ({
+                          ...b,
+                          journal: {
+                            ...b.journal,
+                            package_status: e.target.value,
+                          },
+                        }))
+                      }
+                    >
+                      <option value="active">Berjalan</option>
+                      <option value="completed">Paket Selesai</option>
+                    </select>
+                  </RbField>
+                </div>
+              </RbSection>
+
+              <JournalContentFields
+                journal={bookingDrawer.journal}
+                onChange={(nextJournal) =>
+                  setBookingDrawer((b) => ({ ...b, journal: nextJournal }))
+                }
+              />
+            </>
+          )}
         </RbDrawer>
       )}
 

@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  ClipboardList,
   Clock,
   GraduationCap,
   HelpCircle,
@@ -323,6 +324,7 @@ const AdminDashboard = () => {
     bookings: [],
     reviews: [],
     users: [],
+    journalsCount: 0,
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -345,6 +347,7 @@ const AdminDashboard = () => {
       bookings,
       reviews,
       usersRes,
+      journalsRes,
     ] = await Promise.all([
       supabase
         .from("orders")
@@ -375,6 +378,9 @@ const AdminDashboard = () => {
         )
         .order("created_at", { ascending: false }),
       supabase.rpc("get_admin_users_overview"),
+      supabase
+        .from("training_journals")
+        .select("id", { count: "exact", head: true }),
     ]);
 
     setData({
@@ -388,6 +394,7 @@ const AdminDashboard = () => {
       bookings: bookings.data || [],
       reviews: reviews.data || [],
       users: usersRes.data || [],
+      journalsCount: journalsRes.count || 0,
     });
     setLoading(false);
     setRefreshing(false);
@@ -636,6 +643,13 @@ const AdminDashboard = () => {
       icon: CalendarDays,
       total: scheduledBookingsCount,
       sub: "Kalender & sync Google Calendar",
+    },
+    {
+      label: "Jurnal Latihan",
+      href: "/admin/journals",
+      icon: ClipboardList,
+      total: data.journalsCount,
+      sub: "Catatan repertoar, pilar & analisa",
     },
     {
       label: "Kelas",
