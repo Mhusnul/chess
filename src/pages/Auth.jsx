@@ -9,6 +9,7 @@ import {
   Lock,
   Mail,
   MailCheck,
+  MessageCircle,
   Phone,
   RefreshCw,
   ShieldCheck,
@@ -21,6 +22,7 @@ import ChessPiece3D from "../components/reactbits/ChessPiece3D";
 import { supabase } from "../utils/supabase";
 import { isAdmin } from "../utils/adminAuth";
 import { useAuth } from "../hooks/useAuth";
+import { useSiteSettings } from "../hooks/useSiteSettings";
 
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -56,6 +58,7 @@ const CHESSBOARD_CARD_BG = {
 export default function Auth({ initialMode = "login" }) {
   const reduce = useReducedMotion();
   const { user, isAdminUser, loading: authLoading } = useAuth();
+  const settings = useSiteSettings();
   const redirectTo = useMemo(() => safeRedirectTarget(), []);
 
   const [mode, setMode] = useState(initialMode);
@@ -71,6 +74,19 @@ export default function Auth({ initialMode = "login" }) {
   const [unconfirmedEmail, setUnconfirmedEmail] = useState("");
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState("");
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
+
+  const adminWaNumber = useMemo(() => {
+    const digits = String(settings.whatsapp_number || "").replace(/\D/g, "");
+    if (!digits) return "6282340875540";
+    return digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  }, [settings.whatsapp_number]);
+
+  const forgotWaHref = useMemo(() => {
+    const targetEmail = email.trim() || "[email akun saya]";
+    const text = `Halo Admin Dziths Chess, saya lupa password akun member dengan email ${targetEmail}. Mohon bantuannya untuk reset password agar saya bisa login & checkout. Terima kasih!`;
+    return `https://wa.me/${adminWaNumber}?text=${encodeURIComponent(text)}`;
+  }, [adminWaNumber, email]);
 
   const loginRedirectUrl = useMemo(() => {
     const suffix =
@@ -87,6 +103,7 @@ export default function Auth({ initialMode = "login" }) {
     setPendingVerificationEmail("");
     setUnconfirmedEmail("");
     setResendNotice("");
+    setShowForgotHelp(false);
   }, [initialMode]);
 
   useEffect(() => {
@@ -106,6 +123,7 @@ export default function Auth({ initialMode = "login" }) {
     setPendingVerificationEmail("");
     setUnconfirmedEmail("");
     setResendNotice("");
+    setShowForgotHelp(false);
     const suffix =
       redirectTo && redirectTo !== "/account"
         ? `?redirect=${encodeURIComponent(redirectTo)}`
@@ -515,12 +533,23 @@ export default function Auth({ initialMode = "login" }) {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="auth-password"
-                    className="mb-1.5 block text-xs font-medium text-neutral-300"
-                  >
-                    Password
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-medium text-neutral-300"
+                    >
+                      Password
+                    </label>
+                    {mode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotHelp((v) => !v)}
+                        className="cursor-pointer text-xs font-medium text-[#d8ccff] transition hover:text-white"
+                      >
+                        Lupa password?
+                      </button>
+                    )}
+                  </div>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500" />
                     <input
@@ -557,11 +586,28 @@ export default function Auth({ initialMode = "login" }) {
                   </div>
                 </div>
 
+                {mode === "login" && showForgotHelp && (
+                  <div className="space-y-2.5 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 text-xs leading-relaxed text-emerald-100">
+                    <p>
+                      Data belanja, kelas, e-book, dan jurnal kamu tetap aman.
+                      Hubungi Admin via WhatsApp untuk reset password langsung.
+                    </p>
+                    <a
+                      href={forgotWaHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 text-xs font-semibold text-emerald-50 transition hover:bg-emerald-400/25"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>Reset Password via WhatsApp Admin</span>
+                    </a>
+                  </div>
+                )}
+
                 {mode === "register" && (
                   <p className="rounded-2xl border border-[#B19EEF]/25 bg-[#B19EEF]/10 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-200">
-                    Setelah mendaftar, kamu wajib mengonfirmasi akun lewat tautan
-                    yang dikirim ke email (cek juga folder Spam) sebelum bisa
-                    login.
+                    Akun langsung aktif setelah mendaftar—kamu bisa langsung
+                    lanjut checkout, akses e-book, dan booking jadwal kelas.
                   </p>
                 )}
 
@@ -576,7 +622,7 @@ export default function Auth({ initialMode = "login" }) {
                     <>
                       <span>
                         {mode === "register"
-                          ? "Daftar & Kirim Verifikasi"
+                          ? "Daftar & Masuk Sekarang"
                           : "Masuk Sekarang"}
                       </span>
                       <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

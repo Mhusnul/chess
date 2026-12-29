@@ -4,10 +4,15 @@ import {
   Award,
   BookOpen,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -15,6 +20,7 @@ import {
   Search,
   Shield,
   ShoppingBag,
+  Sparkles,
   Star,
   UserCheck,
   X,
@@ -63,6 +69,20 @@ const cleanPhone = (p = "") => {
   return d.startsWith("0") ? `62${d.slice(1)}` : d;
 };
 
+const generateTempPassword = () => {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  const arr = new Uint32Array(5);
+  crypto.getRandomValues(arr);
+  for (let i = 0; i < arr.length; i += 1) {
+    suffix += chars[arr[i] % chars.length];
+  }
+  return `Dziths-${suffix}`;
+};
+
+const buildResetWaMessage = (info) =>
+  `Halo ${info.fullName || "Member"}, password akun Dziths Chess kamu sudah direset oleh Admin.\n\nEmail: ${info.email}\nPassword Sementara: ${info.password}\nLogin: https://www.dzithschess.com/login\n\nSetelah berhasil masuk, silakan segera ganti password di menu Akun > Profil Saya. Terima kasih!`;
+
 const getUserStatusInfo = (u) => {
   const now = Date.now();
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -102,6 +122,12 @@ const AdminUsers = () => {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("members"); // "members" | "active" | "buyers" | "unverified" | "admins"
   const [selected, setSelected] = useState(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(true);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [resetError, setResetError] = useState("");
+  const [resetSuccess, setResetSuccess] = useState(null);
+  const [copiedResetMsg, setCopiedResetMsg] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -119,6 +145,82 @@ const AdminUsers = () => {
   useEffect(() => {
     load(false);
   }, [load]);
+
+  useEffect(() => {
+    setResetPassword("");
+    setShowResetPassword(true);
+    setResettingPassword(false);
+    setResetError("");
+    setResetSuccess(null);
+    setCopiedResetMsg(false);
+  }, [selected?.user_id]);
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!selected?.user_id) return;
+    setResetError("");
+    setResetSuccess(null);
+    setCopiedResetMsg(false);
+
+    if (resetPassword.length < 6) {
+      setResetError("Password baru minimal 6 karakter.");
+      return;
+    }
+    if (resetPassword.length > 72) {
+      setResetError("Password baru maksimal 72 karakter.");
+      return;
+    }
+
+    setResettingPassword(true);
+    const savedPw = resetPassword;
+    const { data, error: fnErr } = await supabase.functions.invoke(
+      "admin-reset-password",
+      {
+        body: {
+          user_id: selected.user_id,
+          new_password: savedPw,
+        },
+      },
+    );
+    setResettingPassword(false);
+
+    if (fnErr || !data?.ok) {
+      let msg = fnErr?.message || "Gagal mereset password.";
+      try {
+        const body = await fnErr?.context?.json?.();
+        if (body?.error) msg = body.error;
+      } catch {
+        // ignore JSON parse errors
+      }
+      setResetError(msg);
+      return;
+    }
+
+    setResetSuccess({
+      email: selected.email,
+      password: savedPw,
+      fullName: selected.full_name,
+      phone: selected.phone,
+    });
+    setResetPassword("");
+    if (data.email_confirmed_at && !selected.email_confirmed_at) {
+      setSelected((prev) =>
+        prev ? { ...prev, email_confirmed_at: data.email_confirmed_at } : prev,
+      );
+    }
+    load(true);
+  };
+
+  const handleCopyResetMessage = async () => {
+    if (!resetSuccess) return;
+    try {
+      await navigator.clipboard.writeText(buildResetWaMessage(resetSuccess));
+      setCopiedResetMsg(true);
+      setTimeout(() => setCopiedResetMsg(false), 2000);
+    } catch {
+      setResetError("Gagal menyalin pesan ke clipboard.");
+    }
+  };
 
   useEffect(() => {
     if (!selected) return undefined;
@@ -733,6 +835,142 @@ const AdminUsers = () => {
                     </p>
                   </div>
                 </div>
+
+                {/* Reset Password Member (Superadmin Only) */}
+                {!selected.is_admin && (
+                  <div className="space-y-3 rounded-xl border border-[#B19EEF]/25 bg-[#0a0a0e] p-4">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#B19EEF]/35 bg-[#B19EEF]/15 text-[#d8ccff]">
+                        <KeyRound className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-medium text-[#fafafa]">
+                          Reset Password Member
+                        </h3>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-neutral-400">
+                          Akun tidak dihapus — seluruh riwayat belanja, e-book,
+                          kuota kelas, jadwal, dan jurnal latihan tetap utuh.
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleResetPassword} className="space-y-2.5">
+                      <div className="relative">
+                        <input
+                          type={showResetPassword ? "text" : "password"}
+                          value={resetPassword}
+                          onChange={(e) => setResetPassword(e.target.value)}
+                          placeholder="Ketik password baru (min. 6 karakter)"
+                          minLength={6}
+                          maxLength={72}
+                          required
+                          autoComplete="new-password"
+                          className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#111116] pl-3 pr-9 font-mono text-xs text-[#fafafa] placeholder:font-sans placeholder:text-neutral-500 transition focus:border-[#B19EEF] focus:outline-none focus:ring-2 focus:ring-[#B19EEF]/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowResetPassword((v) => !v)}
+                          aria-label={
+                            showResetPassword
+                              ? "Sembunyikan password"
+                              : "Lihat password"
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-neutral-400 hover:text-white"
+                        >
+                          {showResetPassword ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetPassword(generateTempPassword());
+                            setShowResetPassword(true);
+                            setResetError("");
+                          }}
+                          className={`${RB_SECONDARY_BTN} h-9 flex-1 sm:flex-none`}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-[#B19EEF]" />
+                          <span>Generate Acak</span>
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={resettingPassword || resetPassword.length < 6}
+                          className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#B19EEF] px-3.5 text-xs font-semibold text-[#0a0a0a] transition hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          {resettingPassword ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="h-3.5 w-3.5" />
+                          )}
+                          <span>Simpan Password Baru</span>
+                        </button>
+                      </div>
+                    </form>
+
+                    {resetError && (
+                      <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11px] leading-relaxed text-red-200">
+                        {resetError}
+                      </div>
+                    )}
+
+                    {resetSuccess && (
+                      <div className="space-y-2.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3">
+                        <div className="flex items-start gap-2 text-xs text-emerald-100">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                          <div className="min-w-0">
+                            <p className="font-medium">
+                              Password berhasil direset &amp; akun aktif!
+                            </p>
+                            <p className="mt-1 font-mono text-[11px] text-emerald-200/90">
+                              Password baru:{" "}
+                              <strong className="select-all text-white">
+                                {resetSuccess.password}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCopyResetMessage}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/15 bg-black/30 px-2.5 text-[11px] font-medium text-[#fafafa] transition hover:bg-black/50"
+                          >
+                            {copiedResetMsg ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                <span>Tersalin!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Salin Pesan</span>
+                              </>
+                            )}
+                          </button>
+
+                          {cleanPhone(resetSuccess.phone) && (
+                            <a
+                              href={`https://wa.me/${cleanPhone(resetSuccess.phone)}?text=${encodeURIComponent(buildResetWaMessage(resetSuccess))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-400/15 px-2.5 text-[11px] font-medium text-emerald-100 transition hover:bg-emerald-400/25"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              <span>Kirim ke WhatsApp</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] px-5 py-3.5">

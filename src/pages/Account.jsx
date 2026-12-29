@@ -13,9 +13,11 @@ import {
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   GraduationCap,
   History,
+  KeyRound,
   Loader2,
   LogOut,
   MapPin,
@@ -248,6 +250,12 @@ export default function Account() {
     chess_rating: "",
   });
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Change password state
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
 
   // UI enhancement states
   const [hoveredPkgId, setHoveredPkgId] = useState(null);
@@ -574,6 +582,34 @@ export default function Account() {
     }
     await refreshProfile();
     showToast("Profil berhasil diperbarui!", "success");
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      showToast("Password baru minimal 6 karakter.", "error");
+      return;
+    }
+    if (newPassword.length > 72) {
+      showToast("Password baru maksimal 72 karakter.", "error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast("Konfirmasi password tidak cocok.", "error");
+      return;
+    }
+    setSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    setSavingPassword(false);
+    if (error) {
+      showToast("Gagal mengganti password: " + error.message, "error");
+      return;
+    }
+    setNewPassword("");
+    setConfirmPassword("");
+    showToast("Password berhasil diperbarui!", "success");
   };
 
   useEffect(() => {
@@ -2273,7 +2309,8 @@ export default function Account() {
 
             {/* TAB 4: PROFIL SAYA — React Bits Pro settings-form-2 Ruled Panel */}
             {tab === "profile" && (
-              <section className={`${RB_PANEL} max-w-3xl`}>
+              <div className="max-w-3xl space-y-6">
+              <section className={RB_PANEL}>
                 <form onSubmit={handleSaveProfile}>
                   <div className={RB_PANEL_HEAD}>
                     <div>
@@ -2476,6 +2513,123 @@ export default function Account() {
                   </div>
                 </form>
               </section>
+
+              {/* Security & Change Password */}
+              <section className={RB_PANEL}>
+                <form onSubmit={handleChangePassword}>
+                  <div className={RB_PANEL_HEAD}>
+                    <div>
+                      <h2 className="flex items-center gap-2 text-sm font-medium text-[#fafafa]">
+                        <KeyRound className="h-4 w-4 text-[#B19EEF]" />
+                        Keamanan Akun &amp; Ganti Password
+                      </h2>
+                      <p className="text-xs text-neutral-400">
+                        Segera ganti ke password pribadimu jika baru login
+                        memakai password sementara dari Admin.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className={RB_PANEL_BODY}>
+                    <div className="divide-y divide-white/[0.06]">
+                      <div className="flex flex-col gap-2.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="account-new-password"
+                            className="block text-sm font-medium text-[#fafafa]"
+                          >
+                            Password Baru
+                          </label>
+                          <p className="mt-0.5 text-xs text-neutral-400">
+                            Minimal 6 karakter.
+                          </p>
+                        </div>
+                        <div className="relative w-full sm:w-80 sm:shrink-0">
+                          <input
+                            id="account-new-password"
+                            type={showNewPassword ? "text" : "password"}
+                            required
+                            minLength={6}
+                            maxLength={72}
+                            autoComplete="new-password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="Masukkan password baru"
+                            className={`${RB_INPUT} pr-10`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword((v) => !v)}
+                            aria-label={
+                              showNewPassword
+                                ? "Sembunyikan password"
+                                : "Lihat password"
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer p-1 text-neutral-400 hover:text-white"
+                          >
+                            {showNewPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5 sm:py-4">
+                        <div className="min-w-0 flex-1">
+                          <label
+                            htmlFor="account-confirm-password"
+                            className="block text-sm font-medium text-[#fafafa]"
+                          >
+                            Ulangi Password Baru
+                          </label>
+                          <p className="mt-0.5 text-xs text-neutral-400">
+                            Pastikan sama persis dengan password baru di atas.
+                          </p>
+                        </div>
+                        <div className="w-full sm:w-80 sm:shrink-0">
+                          <input
+                            id="account-confirm-password"
+                            type={showNewPassword ? "text" : "password"}
+                            required
+                            minLength={6}
+                            maxLength={72}
+                            autoComplete="new-password"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Ketik ulang password baru"
+                            className={RB_INPUT}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={RB_PANEL_FOOT}>
+                    <span className="text-xs text-neutral-400">
+                      Riwayat belanja, kelas, dan jurnal tidak berubah.
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={
+                        savingPassword ||
+                        newPassword.length < 6 ||
+                        !confirmPassword
+                      }
+                      className={`${RB_PRIMARY_BTN} h-9 px-4`}
+                    >
+                      {savingPassword ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <KeyRound className="h-3.5 w-3.5" />
+                      )}
+                      <span>Simpan Password</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+              </div>
             )}
           </motion.div>
         </AnimatePresence>
